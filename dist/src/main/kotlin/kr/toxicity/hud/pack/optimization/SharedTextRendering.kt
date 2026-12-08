@@ -42,6 +42,7 @@ internal object SharedTextRendering {
     }
 
     private var enabled = false
+    private var shareBackgrounds = false
     private var placements = SharedPlacementRegistry<Placement, SharedTextOffset>(SharedGlyphAddress.DEFAULT_LIMIT)
     private val fallbackCounts = EnumMap<Fallback, Int>(Fallback::class.java)
     private var sharedLines = 0
@@ -54,8 +55,9 @@ internal object SharedTextRendering {
     private var compiled = emptyList<SharedGlyphAddress.Placement>()
 
     @Synchronized
-    fun reset(useSharedFonts: Boolean, addressLimit: Int) {
+    fun reset(useSharedFonts: Boolean, addressLimit: Int, useSharedBackgroundText: Boolean) {
         enabled = false
+        shareBackgrounds = useSharedBackgroundText
         placements = SharedPlacementRegistry(addressLimit)
         fallbackCounts.clear()
         sharedLines = 0
@@ -75,7 +77,7 @@ internal object SharedTextRendering {
         if (!enabled) return null
         if ((layout as? TextLayout.Impl)?.shareUnicodeGlyphs == false) return fallback(Fallback.DISABLED_LAYOUT)
         if (layout.source.textScale == null) return fallback(Fallback.BITMAP_FONT)
-        if (layout.background.source != null) return fallback(Fallback.BACKGROUND)
+        if (layout.background.source != null && !shareBackgrounds) return fallback(Fallback.BACKGROUND)
         // Keep unusually wide/offset layouts on the legacy path.
         if (x !in -1024..1024 || y !in -HUD_ADD_HEIGHT..HUD_ADD_HEIGHT ||
             (layout.splitWidth != Int.MAX_VALUE && layout.splitWidth > 2048) ||

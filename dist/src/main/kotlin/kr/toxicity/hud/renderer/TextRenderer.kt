@@ -89,7 +89,9 @@ class TextRenderer(
                 if (data.font.lastIndex < index) return@forEachIndexed
                 val backgroundKey = data.font[index]
                 var finalComp = comp
-                finalComp.component.font(backgroundKey.key)
+                finalComp.component.font(backgroundKey.textKey)
+                // Address only the text. Backgrounds retain their original font, ascent and shader.
+                finalComp = backgroundKey.sharedOffset?.wrap(finalComp, backgroundKey.textKey) ?: finalComp
                 //TODO replace it to proper background in the future.
                 backgroundKey.background?.let {
                     val builder = Component.text().append(it.left.component)
@@ -109,7 +111,6 @@ class TextRenderer(
                 } ?: run {
                     if (max < finalComp.width) max = finalComp.width
                 }
-                finalComp = backgroundKey.sharedOffset?.wrap(finalComp, backgroundKey.key) ?: finalComp
                 widthComp = widthComp plusWithAlign finalComp
             }
             widthComp.shadow(outline).applyColor(colorApply(targetHudPlayer)).toPixelComponent(when (align) {

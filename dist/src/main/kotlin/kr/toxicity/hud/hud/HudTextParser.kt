@@ -17,6 +17,7 @@ import kr.toxicity.hud.renderer.TextRenderer
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.shader.HudShader
 import kr.toxicity.hud.text.BackgroundKey
+import kr.toxicity.hud.text.BackgroundOnlyIdentifier
 import kr.toxicity.hud.text.HudTextData
 import kr.toxicity.hud.util.*
 import net.kyori.adventure.text.Component
@@ -49,11 +50,12 @@ class HudTextParser(
         val keys = (0..<text.line).map { lineIndex ->
             val rawY = loc.y + lineIndex * text.lineWidth
             val yAxis = rawY.coerceIn(-HUD_ADD_HEIGHT, HUD_ADD_HEIGHT)
-            SharedTextRendering.tryCreate(text, shader, rawY, loc.x, scaledImageMap, resource.font)
-                ?.let { return@map it }
-            text(text.identifier(shader, yAxis)) {
+            val shared = SharedTextRendering.tryCreate(text, shader, rawY, loc.x, scaledImageMap, resource.font)
+            if (shared != null && text.background.source == null) return@map shared
+            val identifier = text.identifier(shader, yAxis)
+            val legacy = text(if (shared == null) identifier else BackgroundOnlyIdentifier(identifier)) {
                 val array = text.startJson()
-                text.source.array.forEach {
+                if (shared == null) text.source.array.forEach {
                     createAscent(shader, yAxis - it.ascent(text.scale)) { y ->
                         array += jsonObjectOf(
                             "type" to "bitmap",
@@ -65,9 +67,10 @@ class HudTextParser(
                     }
                 }
                 var textIndex = TEXT_IMAGE_START_CODEPOINT + scaledImageMap.size
-                val textEncoded = "hud_${parent.name}_text_${globalIndex}_${index2 + 1}_${lineIndex + 1}".encodeKey(EncodeManager.EncodeNamespace.FONT)
+                val name = "hud_${parent.name}_text_${globalIndex}_${index2 + 1}_${lineIndex + 1}"
+                val textEncoded = (if (shared == null) name else "${name}_background").encodeKey(EncodeManager.EncodeNamespace.FONT)
                 val key = createAdventureKey(textEncoded)
-                scaledImageMap.forEach { (k, v) ->
+                if (shared == null) scaledImageMap.forEach { (k, v) ->
                     createAscent(shader, loc.y + v.location.y + lineIndex * text.lineWidth + v.ascent) { y ->
                         array += jsonObjectOf(
                             "type" to "bitmap",
@@ -111,6 +114,7 @@ class HudTextParser(
                     }
                 )
             }
+            if (shared == null) legacy else legacy.withSharedText(shared)
         }
         FontSubsetRegistry.track(resource.font, keys, text)
         TextRenderer(

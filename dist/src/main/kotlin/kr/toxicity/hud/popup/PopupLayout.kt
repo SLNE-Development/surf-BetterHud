@@ -27,6 +27,7 @@ import kr.toxicity.hud.renderer.HudRenderer
 import kr.toxicity.hud.renderer.TextRenderer
 import kr.toxicity.hud.shader.HudShader
 import kr.toxicity.hud.text.BackgroundKey
+import kr.toxicity.hud.text.BackgroundOnlyIdentifier
 import kr.toxicity.hud.text.HudTextData
 import kr.toxicity.hud.util.*
 import net.kyori.adventure.text.Component
@@ -181,11 +182,12 @@ class PopupLayout(
             val index = ++textIndex
             val keys = (0..<textLayout.line).map { lineIndex ->
                 val yAxis = pixel.y + lineIndex * textLayout.lineWidth
-                SharedTextRendering.tryCreate(textLayout, textShader, yAxis, pixel.x, scaledImageMap, file)
-                    ?.let { return@map it }
-                text(textLayout.identifier(textShader, yAxis)) {
+                val shared = SharedTextRendering.tryCreate(textLayout, textShader, yAxis, pixel.x, scaledImageMap, file)
+                if (shared != null && textLayout.background.source == null) return@map shared
+                val identifier = textLayout.identifier(textShader, yAxis)
+                val legacy = text(if (shared == null) identifier else BackgroundOnlyIdentifier(identifier)) {
                     val array = textLayout.startJson()
-                    textLayout.source.array.forEach {
+                    if (shared == null) textLayout.source.array.forEach {
                         createAscent(textShader, pixel.y + lineIndex * textLayout.lineWidth - it.ascent(textLayout.scale)) { y ->
                             array += jsonObjectOf(
                                 "type" to "bitmap",
@@ -196,10 +198,11 @@ class PopupLayout(
                             )
                         }
                     }
-                    val textEncoded = "popup_${parent.name}_text_${globalIndex}_${index}_${lineIndex + 1}".encodeKey(EncodeManager.EncodeNamespace.FONT)
+                    val name = "popup_${parent.name}_text_${globalIndex}_${index}_${lineIndex + 1}"
+                    val textEncoded = (if (shared == null) name else "${name}_background").encodeKey(EncodeManager.EncodeNamespace.FONT)
                     val key = createAdventureKey(textEncoded)
                     var imageTextIndex = TEXT_IMAGE_START_CODEPOINT + scaledImageMap.size
-                    scaledImageMap.forEach { (k, v) ->
+                    if (shared == null) scaledImageMap.forEach { (k, v) ->
                         createAscent(textShader, pixel.y + v.location.y + lineIndex * textLayout.lineWidth + v.ascent) { y ->
                             array += jsonObjectOf(
                                 "type" to "bitmap",
@@ -243,6 +246,7 @@ class PopupLayout(
                         }
                     )
                 }
+                if (shared == null) legacy else legacy.withSharedText(shared)
             }
             FontSubsetRegistry.track(file, keys, textLayout)
             TextRenderer(

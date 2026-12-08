@@ -61,6 +61,8 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
         private set
     internal var shareUnicodeGlyphs = false
         private set
+    internal var shareUnicodeBackgrounds = false
+        private set
     internal var sharedUnicodeAddressLimit = SharedGlyphAddress.DEFAULT_LIMIT
         private set
     var forceUpdate = false
@@ -188,6 +190,7 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             deduplicateFontProviders = yaml.getAsBoolean("deduplicate-font-providers", false)
             compactFontPages = yaml.getAsBoolean("compact-font-pages", false)
             shareUnicodeGlyphs = yaml.getAsBoolean("share-unicode-glyphs", false)
+            shareUnicodeBackgrounds = yaml.getAsBoolean("share-unicode-backgrounds", false)
             val requestedLimit = yaml.getAsInt("shared-unicode-address-limit", SharedGlyphAddress.DEFAULT_LIMIT)
             sharedUnicodeAddressLimit = requestedLimit.coerceIn(1, SharedGlyphAddress.MAX_LIMIT)
             if (requestedLimit != sharedUnicodeAddressLimit) {

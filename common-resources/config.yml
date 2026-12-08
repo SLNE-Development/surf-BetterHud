@@ -48,6 +48,9 @@ share-unicode-glyphs: false
 # Must match on the generator and every renderer. Higher values allow more shared
 # placements, but reduce fractional coordinate precision. Rebuild the pack after changing.
 shared-unicode-address-limit: 128 # 1..512; try 256 before 512
+# Share the text of layouts with a background; background glyphs keep their legacy renderer.
+# Requires matching settings and a rebuilt resource pack, just like shared Unicode itself.
+share-unicode-backgrounds: false
 
 # Optional pack-only font subsetting. Unknown or unrestricted dynamic text keeps the full font.
 subset-static-text: false

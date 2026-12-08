@@ -62,7 +62,7 @@ internal object FontSubsetRegistry {
         // The layout cache can return the same key to other consumers. Track after
         // that lookup rather than only when a definition is initially generated.
         for (key in keys) {
-            val path = (directory + "${key.key.value()}.json").joinToString("/")
+            val path = (directory + "${key.textKey.value()}.json").joinToString("/")
             usage.getOrPut(path) { FontGlyphUsage() }.include(allowed)
         }
     }
