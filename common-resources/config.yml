@@ -40,3 +40,4 @@ merge-with-external-resources: true
 # Opt-in pack optimizations; test both plugin versions with the final merged pack before enabling.
 deduplicate-font-textures: false
 deduplicate-font-providers: false
+compact-font-pages: false

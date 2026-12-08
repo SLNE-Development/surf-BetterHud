@@ -12,6 +12,7 @@ import kr.toxicity.hud.image.LocatedImage
 import kr.toxicity.hud.layout.HudLayout
 import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.pack.PackGenerator
+import kr.toxicity.hud.pack.optimization.FontPagePng
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.text.BackgroundKey
 import kr.toxicity.hud.text.HudTextArray
@@ -662,7 +663,11 @@ object TextManagerImpl : BetterHudManager, TextManager {
                                     }
                                     dispose()
                                 }
-                            }.toByteArray()
+                            }.let { page ->
+                                val original = page.toByteArray()
+                                if (ConfigManagerImpl.compactFontPages) FontPagePng.compact(page, original)
+                                else original
+                            }
                         }
                         textList += HudTextArray(name, json, m * h) { s ->
                             (s * m * h).roundToInt().let {
