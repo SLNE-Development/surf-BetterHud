@@ -16,6 +16,7 @@ import kr.toxicity.hud.location.LocationGroup
 import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.manager.EncodeManager
 import kr.toxicity.hud.pack.PackGenerator
+import kr.toxicity.hud.pack.optimization.SharedTextRendering
 import kr.toxicity.hud.player.head.HeadKey
 import kr.toxicity.hud.player.head.HeadRenderType.FANCY
 import kr.toxicity.hud.player.head.HeadRenderType.STANDARD
@@ -178,7 +179,10 @@ class PopupLayout(
             }
             val index = ++textIndex
             val keys = (0..<textLayout.line).map { lineIndex ->
-                text(textLayout.identifier(textShader, pixel.y + lineIndex * textLayout.lineWidth)) {
+                val yAxis = pixel.y + lineIndex * textLayout.lineWidth
+                SharedTextRendering.tryCreate(textLayout, textShader, yAxis, pixel.x, scaledImageMap, file)
+                    ?.let { return@map it }
+                text(textLayout.identifier(textShader, yAxis)) {
                     val array = textLayout.startJson()
                     textLayout.source.array.forEach {
                         createAscent(textShader, pixel.y + lineIndex * textLayout.lineWidth - it.ascent(textLayout.scale)) { y ->

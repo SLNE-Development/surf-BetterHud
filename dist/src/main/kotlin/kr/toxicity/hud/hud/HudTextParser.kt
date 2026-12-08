@@ -11,6 +11,7 @@ import kr.toxicity.hud.location.GuiLocation
 import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.manager.EncodeManager
 import kr.toxicity.hud.pack.PackGenerator
+import kr.toxicity.hud.pack.optimization.SharedTextRendering
 import kr.toxicity.hud.renderer.TextRenderer
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.shader.HudShader
@@ -45,7 +46,12 @@ class HudTextParser(
         }
         val index2 = ++parent.textIndex
         val keys = (0..<text.line).map { lineIndex ->
-            val yAxis = (loc.y + lineIndex * text.lineWidth).coerceAtLeast(-HUD_ADD_HEIGHT).coerceAtMost(HUD_ADD_HEIGHT)
+            val rawY = loc.y + lineIndex * text.lineWidth
+            val yAxis = rawY.coerceIn(-HUD_ADD_HEIGHT, HUD_ADD_HEIGHT)
+            if (rawY == yAxis) {
+                SharedTextRendering.tryCreate(text, shader, yAxis, loc.x, scaledImageMap, resource.font)
+                    ?.let { return@map it }
+            }
             text(text.identifier(shader, yAxis)) {
                 val array = text.startJson()
                 text.source.array.forEach {

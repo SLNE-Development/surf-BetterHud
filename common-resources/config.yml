@@ -41,3 +41,7 @@ merge-with-external-resources: true
 deduplicate-font-textures: false
 deduplicate-font-providers: false
 compact-font-pages: false
+# Shared Unicode changes the renderer and shaders. Use the same setting on all servers
+# and rebuild the client resource pack. Set share-unicode-glyphs: false in individual
+# text layouts containing unusually wide text or custom shader/decoration behavior.
+share-unicode-glyphs: false

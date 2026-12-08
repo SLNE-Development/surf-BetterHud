@@ -6,6 +6,7 @@ import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.configuration.PluginConfiguration
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.PackOverlay
+import kr.toxicity.hud.pack.optimization.SharedTextRendering
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.shader.HudShader
 import kr.toxicity.hud.util.*
@@ -76,12 +77,17 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         }
     }
 
+    override fun preReload() {
+        synchronized(hudShaders) { hudShaders.clear() }
+        compiledLayout.clear()
+    }
+
     override fun reload(workingDirectory: File, info: ReloadInfo, resource: GlobalResource) {
         constants.clear()
         replaceSet = mutableSetOf()
         constants += shaderConstants
         constants["DEFAULT_OFFSET"] = "${10 + 17 * (ConfigManagerImpl.bossbarResourcePackLine - 1)}"
-        runCatching {
+        val result = runCatching {
             val yaml = PluginConfiguration.SHADER.create()
             barColor = yaml["bar-color"]?.asString()?.let {
                 runCatching {
@@ -127,12 +133,16 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             }
             if (yaml.getAsBoolean("disable-level-text", false)) replaceSet += "HideExp"
             compileShader(resource)
-        }.handleFailure(info) {
-            "Unable to load shader.yml"
         }
+        // Shared fonts require their matching vertex decoder; do not publish a partial pack.
+        if (ConfigManagerImpl.shareUnicodeGlyphs) result.getOrThrow()
+        else result.handleFailure(info) { "Unable to load shader.yml" }
     }
 
     private fun compileShader(resource: GlobalResource) {
+        if (ConfigManagerImpl.shareUnicodeGlyphs) {
+            require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs for shared Unicode rendering." }
+        }
         compiledLayout = hudShaders.entries.foldIndexed(arrayListOf()) { index, arr, entry ->
             val shader = entry.key
             val id = index + 1
@@ -157,6 +167,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             }
             arr
         }
+        SharedTextRendering.compile(resource)
         for (overlay in PackOverlay.entries) {
             loadShaders(overlay).forEach { (key, byte) ->
                 val path = resource.core + key
@@ -171,7 +182,8 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
 
     private fun loadShaders(overlay: PackOverlay): List<Pair<String, ByteArray>> {
         val shaders = ShaderType.entries.map {
-            it to it.lines(overlay.overlayName)
+            val lines = it.lines(overlay.overlayName)
+            it to if (it == ShaderType.TEXT_VERTEX) SharedTextRendering.patchVertex(lines) else lines
         }
         return shaders.map { (key, args) ->
             val tagSupplier = (tagSupplierMap[key] ?: EMPTY_SUPPLIER).get()

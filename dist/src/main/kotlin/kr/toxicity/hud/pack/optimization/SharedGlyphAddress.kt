@@ -1,0 +1,60 @@
+package kr.toxicity.hud.pack.optimization
+
+import kr.toxicity.hud.util.HUD_ADD_HEIGHT
+import kr.toxicity.hud.util.HUD_DEFAULT_BIT
+import kr.toxicity.hud.util.HUD_MAX_BIT
+
+/** A zero-net-advance horizontal address for glyphs whose shader band is reserved ID zero. */
+internal object SharedGlyphAddress {
+    const val STRIDE = 8192
+    // Keep coordinates at or below 2^20 to retain fractional glyph placement precision.
+    const val LIMIT = 128
+    const val BASE = (1 shl (HUD_MAX_BIT + HUD_DEFAULT_BIT)) + HUD_ADD_HEIGHT
+    private const val DECODE = "int id = bit - (1 << MAX_BIT);"
+    private const val MARKER = "if (((bit >> MAX_BIT) & 1) == 1) {"
+    private const val CENTER = "pos.x -= 0.5 * ui.x;"
+    private const val BASELINE = "pos.y -= (bit << HEIGHT_BIT) + ADD_OFFSET + DEFAULT_OFFSET;"
+
+    data class Placement(val index: Int, val shaderId: Int, val y: Int)
+
+    fun marker(index: Int, end: Boolean): Int {
+        require(index in 1..LIMIT)
+        return 0xE000 + index * 2 + if (end) 1 else 0
+    }
+
+    fun advance(index: Int): Int {
+        require(index in 1..LIMIT)
+        return index * STRIDE
+    }
+
+    fun validateVertex(lines: List<String>) {
+        val trimmed = lines.map(String::trim)
+        val sequence = listOf(MARKER, DECODE, CENTER, BASELINE)
+        require(sequence.all { line -> trimmed.count { it == line } == 1 } &&
+            sequence.zipWithNext().all { (first, second) -> trimmed.indexOf(first) < trimmed.indexOf(second) }) {
+            "Incompatible BetterHud text vertex shader. Disable share-unicode-glyphs or restore the original shader template."
+        }
+    }
+
+    fun patchVertex(lines: List<String>, placements: List<Placement>): List<String> {
+        if (placements.isEmpty()) return lines
+        validateVertex(lines)
+        require(placements.map { it.index }.distinct().size == placements.size)
+        return buildList {
+            for (line in lines) {
+                add(line)
+                if (line.trim() != DECODE) continue
+                add("if (id == 0) {")
+                add("int surfSharedOffset = int(floor((pos.x - 0.5 * ui.x + 4096.0) / 8192.0));")
+                add("switch (surfSharedOffset) {")
+                for (placement in placements.sortedBy { it.index }) {
+                    require(placement.shaderId in 1 until (1 shl HUD_MAX_BIT))
+                    add("case ${placement.index}: id = ${placement.shaderId}; pos.x -= ${advance(placement.index)}.0; pos.y += ${placement.y}.0; break;")
+                }
+                add("default: vertexColor.a = 0.0; break;")
+                add("}")
+                add("}")
+            }
+        }
+    }
+}

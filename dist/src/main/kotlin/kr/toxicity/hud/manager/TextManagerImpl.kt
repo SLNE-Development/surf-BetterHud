@@ -13,6 +13,7 @@ import kr.toxicity.hud.layout.HudLayout
 import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.optimization.FontPagePng
+import kr.toxicity.hud.pack.optimization.SharedTextRendering
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.text.BackgroundKey
 import kr.toxicity.hud.text.HudTextArray
@@ -231,6 +232,7 @@ object TextManagerImpl : BetterHudManager, TextManager {
 
 
     override fun preReload() {
+        SharedTextRendering.reset(ConfigManagerImpl.shareUnicodeGlyphs)
         fontIndex = 0
         textMap.clear()
         textWidthMap.clear()

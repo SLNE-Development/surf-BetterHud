@@ -109,6 +109,7 @@ class TextRenderer(
                 } ?: run {
                     if (max < finalComp.width) max = finalComp.width
                 }
+                finalComp = backgroundKey.sharedOffset?.wrap(finalComp, backgroundKey.key) ?: finalComp
                 widthComp = widthComp plusWithAlign finalComp
             }
             widthComp.shadow(outline).applyColor(colorApply(targetHudPlayer)).toPixelComponent(when (align) {
