@@ -13,43 +13,37 @@ import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.text.DecimalFormat
 import java.util.*
-import java.util.function.Function
-import java.util.stream.Collectors
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.io.path.pathString
 
 enum class PackType {
     FOLDER {
         override fun generate(byteMap: Map<String, ByteArray>): File {
             if (PackUploader.stop()) info("Resource pack host is stopped.")
-            val file = DATA_FOLDER.parentFile.subFolder(ConfigManagerImpl.buildFolderLocation)
-            if (byteMap.isSameHash(file)) return file
-            val pathMap = run {
-                val after = ConfigManagerImpl.buildFolderLocation + File.separatorChar
-                Files.walk(file.apply {
-                    mkdirs()
-                }.toPath()).use { stream ->
-                    stream.collect(Collectors.toMap(
-                        Function { it.pathString.substringAfter(after) },
-                        Function { it.toFile() },
-                        { _, b -> b },
-                        { TreeMap(Comparator.reverseOrder()) }
-                    ))
+            require(byteMap.containsKey("pack.mcmeta")) { "Incomplete resource pack." }
+            val file = File(DATA_FOLDER.parentFile, ConfigManagerImpl.buildFolderLocation)
+            val root = file.toPath().toAbsolutePath().normalize()
+            Files.createDirectories(root)
+            // A previous upstream run must not mistake the new output for its cached pack.
+            invalidateLegacyHash()
+            val pathMap = TreeMap<String, File>(Comparator.reverseOrder())
+            Files.walk(root).use { stream ->
+                stream.filter { it != root }.forEach { path ->
+                    pathMap[root.relativize(path).toString().replace(File.separatorChar, '/')] = path.toFile()
                 }
             }
             fun String.toFile(): File {
-                val replace = replace('/', File.separatorChar)
                 return synchronized(pathMap) {
-                    pathMap.remove(replace)
-                } ?: File(file, replace).apply {
+                    pathMap.remove(this)
+                } ?: File(file, replace('/', File.separatorChar)).apply {
                     parentFile.mkdirs()
                 }
             }
             byteMap.entries.forEachAsync { (path, bytes) ->
-                path.toFile().outputStream().buffered().use {
-                    it.write(bytes)
+                val target = path.toFile()
+                if (!PackFileContent.matches(target.toPath(), bytes)) {
+                    target.outputStream().buffered().use { it.write(bytes) }
                 }
             }
             if (ConfigManagerImpl.clearBuildFolder) pathMap.entries
@@ -62,8 +56,14 @@ enum class PackType {
     },
     ZIP {
         override fun generate(byteMap: Map<String, ByteArray>): File {
+            require(byteMap.containsKey("pack.mcmeta")) { "Incomplete resource pack." }
             val file = File(DATA_FOLDER.parentFile, "${ConfigManagerImpl.buildFolderLocation}.zip")
-            if (!byteMap.isSameHash(file)) {
+            val cache = PackBuildCache(DATA_FOLDER.subFolder(".cache").toPath().resolve("pack-build-v1.txt"),
+                file.toPath(), byteMap, ConfigManagerImpl.enableProtection)
+            val previousDigest = cache.currentDigest()
+            val packUuid = if (previousDigest == null) {
+                invalidateLegacyHash()
+                file.parentFile?.mkdirs()
                 val digest = MessageDigest.getInstance("SHA-1")
                 file.outputStream()
                     .buffered()
@@ -84,17 +84,17 @@ enum class PackType {
                         }
                     }
                 info("Zip packed: ${file.length().mbFormat()}")
-                PackUUID.from(digest).apply {
-                    save()
+                PackUUID.from(digest).also { uuid ->
+                    uuid.save()
+                    cache.commit(uuid.digest)
                 }
-            } else {
-                PackUUID.previous
-            }?.let { uuid ->
-                if (ConfigManagerImpl.enableSelfHost) {
-                    PackUploader.upload(uuid, file.inputStream().buffered().use {
-                        it.readAllBytes()
-                    })
-                }
+            } else PackUUID.fromDigest(previousDigest).also { uuid ->
+                if (PackUUID.previous != uuid) uuid.save()
+            }
+            if (ConfigManagerImpl.enableSelfHost) {
+                PackUploader.upload(packUuid, file.inputStream().buffered().use {
+                    it.readAllBytes()
+                })
             }
             return file
         }
@@ -113,21 +113,8 @@ enum class PackType {
             return "${decimal.format(BigDecimal("$this.000") / BigDecimal("1048576.000"))}MB"
         }
 
-        private fun Map<String, ByteArray>.isSameHash(target: File): Boolean {
-            return File(DATA_FOLDER.subFolder(".cache"), "zip-hash.txt").run {
-                runCatching {
-                    MessageDigest.getInstance("SHA-256")
-                }.map { digest ->
-                    values.forEach {
-                        digest.update(it)
-                    }
-                    UUID.nameUUIDFromBytes(digest.digest()).toString()
-                }.getOrNull()?.let {
-                    val same = target.exists() && exists() && readText() == it
-                    if (!same) writeText(it)
-                    same
-                }
-            } == true
+        private fun invalidateLegacyHash() {
+            Files.deleteIfExists(DATA_FOLDER.subFolder(".cache").toPath().resolve("zip-hash.txt"))
         }
     }
 

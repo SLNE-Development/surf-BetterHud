@@ -56,9 +56,10 @@ data class PackUUID(
                 } else null
             }
 
-        fun from(messageDigest: MessageDigest): PackUUID {
+        fun from(messageDigest: MessageDigest): PackUUID = fromDigest(messageDigest.digest())
+
+        internal fun fromDigest(digest: ByteArray): PackUUID {
             val hash = StringBuilder(40)
-            val digest = messageDigest.digest()
             for (element in digest) {
                 val byte = element.toInt()
                 hash.append(((byte shr 4) and 15).digitToChar(16))

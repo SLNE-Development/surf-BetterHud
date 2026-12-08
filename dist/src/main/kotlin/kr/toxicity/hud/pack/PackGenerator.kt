@@ -49,6 +49,7 @@ object PackGenerator {
                         put(it.path, get)
                     }
                 }
+                check(size == tasks.size) { "Resource pack generation did not complete." }
                 val settings = ConfigManagerImpl
                 if (settings.deduplicateFontTextures || settings.deduplicateFontProviders) {
                     // Work on a shallow copy. A failed optimization must not damage the original pack.
