@@ -20,17 +20,24 @@ abstract class HudPlayerImpl : HudPlayer {
     private val locationSet = HashSet<PointedLocation>()
     private val componentMap = ConcurrentHashMap<HudObject.Identifier, HudComponentSupplier<*>>()
 
+    @Volatile
     private var tick = 0L
+    @Volatile
     private var last: WidthComponent = EMPTY_WIDTH_COMPONENT
+    @Volatile
     private var additionalComp: WidthComponent? = null
     private val variable = ConcurrentHashMap<String, String>()
     private val popupGroup = ConcurrentHashMap<String, PopupIteratorGroup>()
     private val popupKey = ConcurrentHashMap<Any, PopupUpdater>()
+    @Volatile
     private var color: BossBar.Color? = null
+    @Volatile
     private var enabled = true
     private val pointers: MutableSet<PointedLocation> = OverridableSet(keyMapper = {
         it.name
     })
+
+    private val updateCoalescer = UpdateCoalescer(::updateNow)
 
     private val task = HudPlayerTask {
         val speed = ConfigManagerImpl.tickSpeed
@@ -97,9 +104,17 @@ abstract class HudPlayerImpl : HudPlayer {
 
     protected abstract fun updatePlaceholder()
 
-    @Synchronized
     final override fun update() {
+        updateCoalescer.request()
+    }
+
+    // Retain the player monitor for existing integrations which synchronize on HudPlayer.
+    // Contending update requests are coalesced before reaching this monitor.
+    @Synchronized
+    private fun updateNow() {
+        if (updateCoalescer.isClosed) return
         updatePlaceholder()
+        if (updateCoalescer.isClosed) return
         tick++
         val compList = ArrayList<WidthComponent>()
 
@@ -125,8 +140,10 @@ abstract class HudPlayerImpl : HudPlayer {
                 } else compList += comp
             }
         }
-        if (compList.isNotEmpty() || additionalComp != null) {
-            additionalComp?.let {
+        if (updateCoalescer.isClosed) return
+        val additional = additionalComp
+        if (compList.isNotEmpty() || additional != null) {
+            additional?.let {
                 compList += (-it.width / 2).toSpaceComponent() + it
             }
             var comp = NEGATIVE_ONE_SPACE_COMPONENT
@@ -160,6 +177,7 @@ abstract class HudPlayerImpl : HudPlayer {
     }
 
     final override fun cancel() {
+        updateCoalescer.close()
         popupGroup.forEach {
             it.value.clear()
         }
