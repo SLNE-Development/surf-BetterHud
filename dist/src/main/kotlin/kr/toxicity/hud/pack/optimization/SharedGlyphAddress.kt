@@ -7,8 +7,10 @@ import kr.toxicity.hud.util.HUD_MAX_BIT
 /** A zero-net-advance horizontal address for glyphs whose shader band is reserved ID zero. */
 internal object SharedGlyphAddress {
     const val STRIDE = 8192
-    // Keep coordinates at or below 2^20 to retain fractional glyph placement precision.
-    const val LIMIT = 128
+    // 128 keeps the nominal float coordinate step at 1/8 pixel. Higher budgets
+    // are opt-in: at 512 the step is 1/2 pixel near the highest address.
+    const val DEFAULT_LIMIT = 128
+    const val MAX_LIMIT = 512
     const val BASE = (1 shl (HUD_MAX_BIT + HUD_DEFAULT_BIT)) + HUD_ADD_HEIGHT
     private const val DECODE = "int id = bit - (1 << MAX_BIT);"
     private const val MARKER = "if (((bit >> MAX_BIT) & 1) == 1) {"
@@ -18,12 +20,12 @@ internal object SharedGlyphAddress {
     data class Placement(val index: Int, val shaderId: Int, val y: Int)
 
     fun marker(index: Int, end: Boolean): Int {
-        require(index in 1..LIMIT)
+        require(index in 1..MAX_LIMIT)
         return 0xE000 + index * 2 + if (end) 1 else 0
     }
 
     fun advance(index: Int): Int {
-        require(index in 1..LIMIT)
+        require(index in 1..MAX_LIMIT)
         return index * STRIDE
     }
 

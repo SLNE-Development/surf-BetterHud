@@ -27,12 +27,33 @@ class SharedGlyphAddressTest {
     }
 
     @Test
+    fun expandedAddressesKeepTheirBandAndDistinctPairedMarkers() {
+        val markers = HashSet<Int>()
+        for (index in 1..SharedGlyphAddress.MAX_LIMIT) {
+            assertTrue(markers.add(SharedGlyphAddress.marker(index, false)))
+            assertTrue(markers.add(SharedGlyphAddress.marker(index, true)))
+            val advance = SharedGlyphAddress.advance(index).toFloat()
+            for (position in listOf(-4095f, -1024.5f, -0.5f, 0f, 0.5f, 1024.5f, 4095f)) {
+                val encoded = advance + position
+                val decoded = kotlin.math.floor((encoded + 4096f) / SharedGlyphAddress.STRIDE).toInt()
+                assertEquals(index, decoded)
+                assertEquals(position, encoded - advance)
+            }
+        }
+        val placements = (1..SharedGlyphAddress.MAX_LIMIT).map { SharedGlyphAddress.Placement(it, 7, 0) }
+        val patched = SharedGlyphAddress.patchVertex(template, placements)
+        assertEquals(512, patched.count { it.startsWith("case ") })
+        assertTrue("case 512: id = 7; pos.x -= 4194304.0; pos.y += 0.0; break;" in patched)
+    }
+
+    @Test
     fun unknownShaderAndOutOfRangeAddressesFailRatherThanSilentlyChangingRendering() {
         assertFailsWith<IllegalArgumentException> {
             SharedGlyphAddress.patchVertex(listOf("custom"), listOf(SharedGlyphAddress.Placement(1, 7, 0)))
         }
         assertFailsWith<IllegalArgumentException> { SharedGlyphAddress.advance(0) }
-        assertFailsWith<IllegalArgumentException> { SharedGlyphAddress.advance(SharedGlyphAddress.LIMIT + 1) }
-        assertEquals(1 shl 20, SharedGlyphAddress.advance(SharedGlyphAddress.LIMIT))
+        assertFailsWith<IllegalArgumentException> { SharedGlyphAddress.advance(SharedGlyphAddress.MAX_LIMIT + 1) }
+        assertEquals(1 shl 20, SharedGlyphAddress.advance(SharedGlyphAddress.DEFAULT_LIMIT))
+        assertEquals(1 shl 22, SharedGlyphAddress.advance(SharedGlyphAddress.MAX_LIMIT))
     }
 }

@@ -8,6 +8,7 @@ import kr.toxicity.hud.configuration.PluginConfiguration
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.PackType
 import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
+import kr.toxicity.hud.pack.optimization.SharedGlyphAddress
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.resource.KeyResource
 import kr.toxicity.hud.util.*
@@ -59,6 +60,8 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
     internal var compactFontPages = false
         private set
     internal var shareUnicodeGlyphs = false
+        private set
+    internal var sharedUnicodeAddressLimit = SharedGlyphAddress.DEFAULT_LIMIT
         private set
     var forceUpdate = false
         private set
@@ -185,6 +188,11 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             deduplicateFontProviders = yaml.getAsBoolean("deduplicate-font-providers", false)
             compactFontPages = yaml.getAsBoolean("compact-font-pages", false)
             shareUnicodeGlyphs = yaml.getAsBoolean("share-unicode-glyphs", false)
+            val requestedLimit = yaml.getAsInt("shared-unicode-address-limit", SharedGlyphAddress.DEFAULT_LIMIT)
+            sharedUnicodeAddressLimit = requestedLimit.coerceIn(1, SharedGlyphAddress.MAX_LIMIT)
+            if (requestedLimit != sharedUnicodeAddressLimit) {
+                warn("shared-unicode-address-limit $requestedLimit is outside 1..${SharedGlyphAddress.MAX_LIMIT}; using $sharedUnicodeAddressLimit.")
+            }
             mergeBossBar = yaml.getAsBoolean("merge-boss-bar", true)
             enableSelfHost = yaml.getAsBoolean("enable-self-host", false)
             mergeOtherFolders = yaml["merge-other-folders"]?.asArray()?.map {

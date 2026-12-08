@@ -49,10 +49,8 @@ class HudTextParser(
         val keys = (0..<text.line).map { lineIndex ->
             val rawY = loc.y + lineIndex * text.lineWidth
             val yAxis = rawY.coerceIn(-HUD_ADD_HEIGHT, HUD_ADD_HEIGHT)
-            if (rawY == yAxis) {
-                SharedTextRendering.tryCreate(text, shader, yAxis, loc.x, scaledImageMap, resource.font)
-                    ?.let { return@map it }
-            }
+            SharedTextRendering.tryCreate(text, shader, rawY, loc.x, scaledImageMap, resource.font)
+                ?.let { return@map it }
             text(text.identifier(shader, yAxis)) {
                 val array = text.startJson()
                 text.source.array.forEach {

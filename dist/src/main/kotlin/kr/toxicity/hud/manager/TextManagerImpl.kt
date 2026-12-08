@@ -232,7 +232,7 @@ object TextManagerImpl : BetterHudManager, TextManager {
 
 
     override fun preReload() {
-        SharedTextRendering.reset(ConfigManagerImpl.shareUnicodeGlyphs)
+        SharedTextRendering.reset(ConfigManagerImpl.shareUnicodeGlyphs, ConfigManagerImpl.sharedUnicodeAddressLimit)
         fontIndex = 0
         textMap.clear()
         textWidthMap.clear()

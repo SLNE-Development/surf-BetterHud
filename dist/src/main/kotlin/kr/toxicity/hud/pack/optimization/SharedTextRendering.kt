@@ -14,7 +14,7 @@ import kr.toxicity.hud.util.*
 import net.kyori.adventure.key.Key
 import java.security.MessageDigest
 import java.util.HexFormat
-import java.util.TreeMap
+import java.util.EnumMap
 import kotlin.math.roundToInt
 
 /**
@@ -37,15 +37,28 @@ internal object SharedTextRendering {
         val images: List<ImageGlyph>
     )
 
+    private enum class Fallback {
+        DISABLED_LAYOUT, BITMAP_FONT, BACKGROUND, GEOMETRY, GLYPH_BAND
+    }
+
     private var enabled = false
-    private val placements = TreeMap<Placement, SharedTextOffset>()
+    private var placements = SharedPlacementRegistry<Placement, SharedTextOffset>(SharedGlyphAddress.DEFAULT_LIMIT)
+    private val fallbackCounts = EnumMap<Fallback, Int>(Fallback::class.java)
+    private var sharedLines = 0
+
+    private fun fallback(reason: Fallback): BackgroundKey? {
+        fallbackCounts.merge(reason, 1, Int::plus)
+        return null
+    }
     private val fonts = HashMap<FontSignature, Key>()
     private var compiled = emptyList<SharedGlyphAddress.Placement>()
 
     @Synchronized
-    fun reset(useSharedFonts: Boolean) {
+    fun reset(useSharedFonts: Boolean, addressLimit: Int) {
         enabled = false
-        placements.clear()
+        placements = SharedPlacementRegistry(addressLimit)
+        fallbackCounts.clear()
+        sharedLines = 0
         fonts.clear()
         compiled = emptyList()
         if (!useSharedFonts) return
@@ -59,24 +72,32 @@ internal object SharedTextRendering {
     @Synchronized
     fun tryCreate(layout: TextLayout, shader: HudShader, y: Int, x: Int,
                   images: Map<Int, ImageTextScale>, directory: List<String>): BackgroundKey? {
-        if (!enabled || (layout as? TextLayout.Impl)?.shareUnicodeGlyphs == false) return null
-        // Keep custom bitmap fonts, backgrounds and unusually wide/offset layouts on the legacy path.
-        if (layout.source.textScale == null || layout.background.source != null ||
-            x !in -1024..1024 || y !in -HUD_ADD_HEIGHT..HUD_ADD_HEIGHT ||
+        if (!enabled) return null
+        if ((layout as? TextLayout.Impl)?.shareUnicodeGlyphs == false) return fallback(Fallback.DISABLED_LAYOUT)
+        if (layout.source.textScale == null) return fallback(Fallback.BITMAP_FONT)
+        if (layout.background.source != null) return fallback(Fallback.BACKGROUND)
+        // Keep unusually wide/offset layouts on the legacy path.
+        if (x !in -1024..1024 || y !in -HUD_ADD_HEIGHT..HUD_ADD_HEIGHT ||
             (layout.splitWidth != Int.MAX_VALUE && layout.splitWidth > 2048) ||
-            layout.space !in -32..32 || !layout.scale.isFinite() || layout.scale <= 0.0) return null
+            layout.space !in -32..32 || !layout.scale.isFinite() || layout.scale <= 0.0)
+            return fallback(Fallback.GEOMETRY)
         val placement = Placement(shader, y)
-        if (placement !in placements && placements.size >= SharedGlyphAddress.LIMIT) return null
         val imageGlyphs = images.entries.sortedBy { it.key }.map { (codepoint, image) ->
             ImageGlyph(codepoint, image.fileName, image.location.y + image.ascent, image.normalizedHeight)
         }
         val signature = FontSignature(directory.toList(), layout.source, layout.scale, layout.space, imageGlyphs)
-        val font = fonts[signature] ?: run {
+        val existingFont = fonts[signature]
+        if (existingFont == null) {
             // Reserve generous headroom in the ID-zero vertical band for the client baseline and shadow.
             fun safe(localY: Int, height: Int) = height in 1..2048 &&
                 localY in -2048..2048 && localY.toLong() + height <= 2048
             if (layout.source.array.any { !safe(-it.ascent(layout.scale), (it.height * layout.scale).roundToInt()) } ||
-                imageGlyphs.any { !safe(it.y, it.height) }) return null
+                imageGlyphs.any { !safe(it.y, it.height) }) return fallback(Fallback.GLYPH_BAND)
+        }
+        // Count only otherwise eligible placements. A repeated use of an already
+        // shared address must still work when the budget is exhausted.
+        if (!placements.canAccept(placement)) return null
+        val font = existingFont ?: run {
             val providers = layout.startJson()
             layout.source.array.forEach {
                 providers += jsonObjectOf(
@@ -103,12 +124,19 @@ internal object SharedTextRendering {
                 ShaderManagerImpl.addHudShader(shader) { offset.shaderId = it }
             }
         }
+        sharedLines++
         return BackgroundKey(font, null).also { it.sharedOffset = offset }
     }
 
     @Synchronized
     fun compile(resource: GlobalResource) {
-        if (placements.isEmpty()) return
+        if (!enabled) return
+        info("Shared Unicode: ${fonts.size} font tables, ${placements.size}/${placements.limit} layout addresses, $sharedLines shared layout lines.")
+        info("Shared Unicode fallbacks: ${placements.rejectedAddresses} unique eligible addresses over limit (${placements.rejectedUses} layout lines); " +
+            "disabled=${fallbackCounts[Fallback.DISABLED_LAYOUT] ?: 0}, bitmap=${fallbackCounts[Fallback.BITMAP_FONT] ?: 0}, " +
+            "background=${fallbackCounts[Fallback.BACKGROUND] ?: 0}, geometry=${fallbackCounts[Fallback.GEOMETRY] ?: 0}, " +
+            "glyph-band=${fallbackCounts[Fallback.GLYPH_BAND] ?: 0}.")
+        if (placements.size == 0) return
         val name = "surf_shared_offsets"
         val key = createAdventureKey(name)
         val addresses = ArrayList<SharedGlyphAddress.Placement>(placements.size)
@@ -126,7 +154,6 @@ internal object SharedTextRendering {
             jsonObjectOf("providers" to jsonArrayOf(jsonObjectOf("type" to "space", "advances" to advances))).toByteArray()
         }
         compiled = addresses
-        info("Shared Unicode: ${fonts.size} font tables, ${placements.size} layout addresses.")
     }
 
     @Synchronized

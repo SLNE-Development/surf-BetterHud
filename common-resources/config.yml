@@ -45,6 +45,9 @@ compact-font-pages: false
 # and rebuild the client resource pack. Set share-unicode-glyphs: false in individual
 # text layouts containing unusually wide text or custom shader/decoration behavior.
 share-unicode-glyphs: false
+# Must match on the generator and every renderer. Higher values allow more shared
+# placements, but reduce fractional coordinate precision. Rebuild the pack after changing.
+shared-unicode-address-limit: 128 # 1..512; try 256 before 512
 
 # Optional pack-only font subsetting. Unknown or unrestricted dynamic text keeps the full font.
 subset-static-text: false
