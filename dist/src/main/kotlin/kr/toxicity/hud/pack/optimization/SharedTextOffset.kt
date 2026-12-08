@@ -26,8 +26,28 @@ internal class SharedTextOffset {
 
     fun wrap(value: WidthComponent, ownedFont: Key): WidthComponent {
         val address = checkNotNull(markers) { "Shared Unicode offsets have not been compiled." }
-        fun visit(component: Component, inherited: Key?): TextComponent {
+        val source = value.component.build()
+        if (source.content().isEmpty() && source.children().isEmpty()) return value
+
+        // The usual case is a line made entirely of the shared text font, possibly
+        // with several colors/styles. One pair suffices for the whole line: glyph
+        // positions remain identical and the original subtree need not be rebuilt.
+        if (onlyOwnedText(source, null, ownedFont)) {
+            return WidthComponent(
+                Component.text().style(source.style())
+                    .append(address.start)
+                    .append(source.style(Style.empty()))
+                    .append(address.end),
+                value.width
+            )
+        }
+
+        // Mixed-font lines (e.g. explicit shifts, combining marks, external icons)
+        // retain the original per-run addressing protocol.
+        fun visit(component: Component, inherited: Key?): Component {
             val effective = component.font() ?: inherited
+            // No offset or new wrapper is needed for an unaddressed leaf.
+            if (effective != ownedFont && component.children().isEmpty()) return component
             val root = Component.text().style(component.style())
             val own = component.children(emptyList()).style(Style.empty())
             if (own !is TextComponent || own.content().isNotEmpty()) {
@@ -37,6 +57,16 @@ internal class SharedTextOffset {
             component.children().forEach { root.append(visit(it, effective)) }
             return root.build()
         }
-        return WidthComponent(visit(value.component.build(), null).toBuilder(), value.width)
+        return WidthComponent((visit(source, null) as TextComponent).toBuilder(), value.width)
+    }
+
+    private fun onlyOwnedText(component: Component, inherited: Key?, ownedFont: Key): Boolean {
+        if (component !is TextComponent) return false
+        val effective = component.font() ?: inherited
+        if (component.content().isNotEmpty() && effective != ownedFont) return false
+        for (child in component.children()) {
+            if (!onlyOwnedText(child, effective, ownedFont)) return false
+        }
+        return true
     }
 }

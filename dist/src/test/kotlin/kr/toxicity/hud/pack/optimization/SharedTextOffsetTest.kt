@@ -31,6 +31,39 @@ class SharedTextOffsetTest {
     }
 
     @Test
+    fun aWholeStyledLineUsesOneMarkerPairAndKeepsChildStyles() {
+        val first = Component.text("A😀", NamedTextColor.GOLD)
+        val second = Component.text("B").decorate(TextDecoration.BOLD)
+        val nested = Component.text().append(first).append(second)
+        val source = Component.text().font(own).color(NamedTextColor.GREEN)
+            .content("start").append(nested)
+        val offset = SharedTextOffset().apply { publish(3, offsets) }
+        val result = offset.wrap(WidthComponent(source, 39), own)
+        val root = result.component.build()
+        assertEquals(39, result.width)
+        assertEquals(own, root.font())
+        assertEquals(NamedTextColor.GREEN, root.color())
+        assertEquals(listOf("\uE006", "start", "A😀", "B", "\uE007"), texts(root).map { it.content() })
+        assertEquals(2, texts(root).count { it.font() == offsets })
+        assertEquals(NamedTextColor.GOLD, texts(root).single { it.content() == "A😀" }.color())
+        assertEquals(TextDecoration.State.TRUE, texts(root).single { it.content() == "B" }.decoration(TextDecoration.BOLD))
+        result.component.color(NamedTextColor.RED)
+        assertEquals(NamedTextColor.RED, result.component.build().color())
+        assertEquals(NamedTextColor.GOLD, texts(result.component.build()).single { it.content() == "A😀" }.color())
+    }
+
+    @Test
+    fun emptyLinesAndUnaddressedLeavesDoNotNeedExtraMarkers() {
+        val offset = SharedTextOffset().apply { publish(1, offsets) }
+        val empty = WidthComponent(Component.text().font(own), 0)
+        assertSame(empty, offset.wrap(empty, own))
+        val icon = Component.text("ICON").font(external)
+        val result = offset.wrap(WidthComponent(Component.text().font(own).append(icon), 12), own)
+        assertEquals(12, result.width)
+        assertEquals(listOf(icon), texts(result.component.build()))
+    }
+
+    @Test
     fun addressMarkersCannotInheritAdvanceChangingOrVisibleDecorations() {
         val source = Component.text().font(own).decorate(TextDecoration.BOLD, TextDecoration.ITALIC, TextDecoration.UNDERLINED).content("text")
         val offset = SharedTextOffset().apply { publish(1, offsets) }

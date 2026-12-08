@@ -94,10 +94,10 @@ class TextRenderer(
                 finalComp = backgroundKey.sharedOffset?.wrap(finalComp, backgroundKey.textKey) ?: finalComp
                 //TODO replace it to proper background in the future.
                 backgroundKey.background?.let {
-                    val builder = Component.text().append(it.left.component)
+                    val builder = Component.text().append(it.leftGlyph)
                     var length = 0
                     while (length < comp.width) {
-                        builder.append(it.body.component)
+                        builder.append(it.bodyGlyph)
                         length += it.body.width
                     }
                     val total = it.left.width + length + it.right.width
@@ -105,7 +105,7 @@ class TextRenderer(
 
                     var build = EMPTY_WIDTH_COMPONENT.finalizeFont()
                     if (it.x != 0) build += it.x.toSpaceComponent()
-                    build += WidthComponent(builder.append(it.right.component).font(backgroundKey.key), total).shadow(0)
+                    build += WidthComponent(builder.append(it.rightGlyph).font(backgroundKey.key), total).shadow(0)
                     if (max < build.width) max = build.width
                     finalComp = build + minus.toSpaceComponent() + finalComp + (-minus - finalComp.width).toSpaceComponent()
                 } ?: run {
