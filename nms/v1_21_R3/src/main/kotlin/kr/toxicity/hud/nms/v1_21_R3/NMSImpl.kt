@@ -95,16 +95,19 @@ class NMSImpl : NMS {
 
     override fun inject(player: HudPlayer, color: BossBar.Color) {
         val h = player.handle() as CraftPlayer
-        bossBarMap.computeIfAbsent(h.uniqueId) {
-            PlayerBossBar(h, h.handle.connection, color, Component.empty())
+        bossBarMap.compute(h.uniqueId) { _, current ->
+            if (current?.owner === player) current else PlayerBossBar(player, h, h.handle.connection, color, Component.empty())
         }
     }
     override fun showBossBar(player: HudPlayer, color: BossBar.Color, component: Component) {
-        bossBarMap[player.uuid()]?.update(color, component)
+        val bar = bossBarMap[player.uuid()]
+        if (bar?.owner === player) bar.update(color, component)
     }
 
     override fun removeBossBar(player: HudPlayer) {
-        bossBarMap.remove(player.uuid())
+        val uuid = player.uuid()
+        val bar = bossBarMap[uuid]
+        if (bar?.owner === player) bossBarMap.remove(uuid, bar)
     }
 
     override fun getVersion(): NMSVersion {
@@ -232,7 +235,7 @@ class NMSImpl : NMS {
 
 
     private class CachedHudBossbar(val hud: HudBossBar, val cacheUUID: UUID, val buf: HudByteBuf)
-    private class PlayerBossBar(val player: Player, val listener: ServerGamePacketListenerImpl, color: BossBar.Color, component: Component): ChannelDuplexHandler() {
+    private class PlayerBossBar(val owner: HudPlayer, val player: Player, val listener: ServerGamePacketListenerImpl, color: BossBar.Color, component: Component): ChannelDuplexHandler() {
         private inner class PlayerDummyBossBar(color: BossBar.Color) {
             val line = BetterHudAPI.inst().configManager.bossbarLine - 1
             val dummyBars = (0..<line).map {

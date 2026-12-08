@@ -44,7 +44,7 @@ object PlayerManagerImpl : BetterHudManager, PlayerManager {
         }
     }
     fun removeHudPlayer(uuid: UUID) = playerMap.remove(uuid)?.apply {
-        stringPlayer.remove(name())
+        stringPlayer.remove(name(), this)
     }
 
     override fun getAllHudPlayer(): Collection<HudPlayer> = Collections.unmodifiableCollection(playerMap.values)
@@ -77,7 +77,9 @@ object PlayerManagerImpl : BetterHudManager, PlayerManager {
     override fun end() {
         val list = ArrayList(playerMap.values)
         playerMap.clear()
+        stringPlayer.clear()
         list.forEach {
+            it.cancel()
             it.save()
         }
     }

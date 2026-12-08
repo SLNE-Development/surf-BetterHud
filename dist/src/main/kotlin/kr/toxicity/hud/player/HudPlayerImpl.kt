@@ -157,6 +157,7 @@ abstract class HudPlayerImpl : HudPlayer {
     }
 
     private fun sendBossBar(revision: Long, component: Component) {
+        if (updateCoalescer.isClosed) return
         val targetColor = color ?: ShaderManagerImpl.barColor
         if (bossBarUpdates.isUnchanged(revision, component, targetColor)) return
         VOLATILE_CODE.showBossBar(this, targetColor, component)
@@ -164,9 +165,7 @@ abstract class HudPlayerImpl : HudPlayer {
     }
 
     override fun reload() {
-        autoSave.restart()
-        locationProvide.restart()
-        startTick()
+        if (updateCoalescer.isClosed) return
         val popupNames = popups.toNonDefaultNames()
         val hudNames = huds.toNonDefaultNames()
         val compassNames = compasses.toNonDefaultNames()
@@ -181,17 +180,22 @@ abstract class HudPlayerImpl : HudPlayer {
         popupNames.toNonDefaultPopup().forEach { it.add(this) }
         compassNames.toNonDefaultCompass().forEach { it.add(this) }
         bossBarUpdates.invalidate()
+        autoSave.restart()
+        locationProvide.restart()
+        startTick()
     }
 
     final override fun cancel() {
         updateCoalescer.close()
+        task.close()
+        autoSave.close()
+        locationProvide.close()
         popupGroup.forEach {
             it.value.clear()
         }
+        popupGroup.clear()
+        popupKey.clear()
         VOLATILE_CODE.removeBossBar(this)
-        cancelTick()
-        autoSave.cancel()
-        locationProvide.cancel()
     }
 
     override fun type(): SenderType = SenderType.PLAYER

@@ -59,16 +59,19 @@ class FabricVolatileCode : VolatileCodeHandler {
 
     override fun inject(player: HudPlayer, color: BossBar.Color) {
         val h = player.handle() as ServerPlayer
-        bossBarMap.computeIfAbsent(h.uuid) {
-            PlayerBossBar(h, h.connection, color, Component.empty())
+        bossBarMap.compute(h.uuid) { _, current ->
+            if (current?.owner === player) current else PlayerBossBar(player, h, h.connection, color, Component.empty())
         }
     }
     override fun showBossBar(player: HudPlayer, color: BossBar.Color, component: Component) {
-        bossBarMap[player.uuid()]?.update(color, component)
+        val bar = bossBarMap[player.uuid()]
+        if (bar?.owner === player) bar.update(color, component)
     }
 
     override fun removeBossBar(player: HudPlayer) {
-        bossBarMap.remove(player.uuid())
+        val uuid = player.uuid()
+        val bar = bossBarMap[uuid]
+        if (bar?.owner === player) bossBarMap.remove(uuid, bar)
     }
 
     override fun getTextureValue(player: HudPlayer): String {
@@ -79,7 +82,7 @@ class FabricVolatileCode : VolatileCodeHandler {
     }
 
     private class CachedHudBossbar(val hud: HudBossBar, val cacheUUID: UUID, val buf: HudByteBuf)
-    private inner class PlayerBossBar(val player: ServerPlayer, val listener: ServerGamePacketListenerImpl, color: BossBar.Color, component: Component): ChannelDuplexHandler() {
+    private inner class PlayerBossBar(val owner: HudPlayer, val player: ServerPlayer, val listener: ServerGamePacketListenerImpl, color: BossBar.Color, component: Component): ChannelDuplexHandler() {
         private inner class PlayerDummyBossBar(color: BossBar.Color) {
             val line = BetterHudAPI.inst().configManager.bossbarLine - 1
             val dummyBars = (0..<line).map {

@@ -33,16 +33,19 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
 
     override fun inject(player: HudPlayer, color: BossBar.Color) {
         val h = player.handle() as ConnectedPlayer
-        bossBarMap.computeIfAbsent(h.uniqueId) {
-            PlayerBossBar(h, h.connection, color)
+        bossBarMap.compute(h.uniqueId) { _, current ->
+            if (current?.owner === player) current else PlayerBossBar(player, h, h.connection, color)
         }
     }
     override fun showBossBar(player: HudPlayer, color: BossBar.Color, component: Component) {
-        bossBarMap[player.uuid()]?.update(color, component)
+        val bar = bossBarMap[player.uuid()]
+        if (bar?.owner === player) bar.update(color, component)
     }
 
     override fun removeBossBar(player: HudPlayer) {
-        bossBarMap.remove(player.uuid())
+        val uuid = player.uuid()
+        val bar = bossBarMap[uuid]
+        if (bar?.owner === player) bossBarMap.remove(uuid, bar)
     }
 
     override fun getTextureValue(player: HudPlayer): String {
@@ -51,7 +54,7 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
         }?.value ?: ""
     }
 
-    private class PlayerBossBar(val player: Player, val listener: MinecraftConnection, var originalColor: BossBar.Color): ChannelDuplexHandler() {
+    private class PlayerBossBar(val owner: HudPlayer, val player: Player, val listener: MinecraftConnection, var originalColor: BossBar.Color): ChannelDuplexHandler() {
         private inner class PlayerDummyBossBar(color: BossBar.Color) {
             val line = ConfigManagerImpl.bossbarLine - 1
             val dummyBars = (0..<line).map {

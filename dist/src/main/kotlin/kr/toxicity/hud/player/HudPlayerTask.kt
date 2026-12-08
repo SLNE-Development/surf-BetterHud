@@ -5,6 +5,8 @@ import kr.toxicity.hud.api.scheduler.HudTask
 class HudPlayerTask(
     private val creator: () -> HudTask?
 ) : HudTask {
+    private var closed = false
+    @Volatile
     private var initialTask = creator()
         set(value) {
             field?.cancel()
@@ -13,7 +15,14 @@ class HudPlayerTask(
 
     @Synchronized
     fun restart() {
-        initialTask = creator()
+        if (!closed) initialTask = creator()
+    }
+
+    /** Permanent cancellation; a concurrent reload must not restart this player's task. */
+    @Synchronized
+    internal fun close() {
+        closed = true
+        initialTask = null
     }
 
     @Synchronized
