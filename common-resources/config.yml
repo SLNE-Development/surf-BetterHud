@@ -45,3 +45,13 @@ compact-font-pages: false
 # and rebuild the client resource pack. Set share-unicode-glyphs: false in individual
 # text layouts containing unusually wide text or custom shader/decoration behavior.
 share-unicode-glyphs: false
+
+# Optional pack-only font subsetting. Unknown or unrestricted dynamic text keeps the full font.
+subset-static-text: false
+character-sets:
+  numbers:
+    characters: '0123456789.,:+-/%×∞ ()[]|—–'
+# No dynamic placeholder is restricted by default. Only assign sets with a guaranteed output alphabet.
+# Keys use the exact BetterHud placeholder expression without brackets; * is a wildcard.
+# Example: 'number:score': [numbers]
+placeholder-character-sets: {}

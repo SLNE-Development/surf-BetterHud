@@ -3,6 +3,7 @@ package kr.toxicity.hud.pack
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.manager.ConfigManagerImpl
 import kr.toxicity.hud.pack.optimization.FontResourcePool
+import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
 import kr.toxicity.hud.util.*
 import kr.toxicity.hud.util.forEach
 import java.io.File
@@ -51,6 +52,18 @@ object PackGenerator {
                 }
                 check(size == tasks.size) { "Resource pack generation did not complete." }
                 val settings = ConfigManagerImpl
+                if (FontSubsetRegistry.enabled) {
+                    runCatching {
+                        TreeMap(this).apply {
+                            val stats = FontSubsetRegistry.optimize(this, fontPages, fontDefinitions)
+                            info("Font subsetting: ${stats.fonts} fonts, ${stats.removedProviders} removed providers, ${stats.maskedGlyphs} omitted glyphs.")
+                        }
+                    }.handleFailure(sender) { "Unable to subset fonts; retaining original character sets." }
+                        .onSuccess { subset ->
+                            clear()
+                            putAll(subset)
+                        }
+                }
                 if (settings.deduplicateFontTextures || settings.deduplicateFontProviders) {
                     // Work on a shallow copy. A failed optimization must not damage the original pack.
                     runCatching {
@@ -71,6 +84,7 @@ object PackGenerator {
     }
 
     internal fun clearTasks() {
+        FontSubsetRegistry.clearUsage()
         synchronized(tasks) {
             tasks.clear()
             fontPages.clear()

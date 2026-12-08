@@ -17,6 +17,7 @@ import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.manager.EncodeManager
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.optimization.SharedTextRendering
+import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
 import kr.toxicity.hud.player.head.HeadKey
 import kr.toxicity.hud.player.head.HeadRenderType.FANCY
 import kr.toxicity.hud.player.head.HeadRenderType.STANDARD
@@ -243,6 +244,7 @@ class PopupLayout(
                     )
                 }
             }
+            FontSubsetRegistry.track(file, keys, textLayout)
             TextRenderer(
                 textLayout,
                 HudTextData(

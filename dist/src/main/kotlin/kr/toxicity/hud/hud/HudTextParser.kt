@@ -12,6 +12,7 @@ import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.manager.EncodeManager
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.optimization.SharedTextRendering
+import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
 import kr.toxicity.hud.renderer.TextRenderer
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.shader.HudShader
@@ -113,6 +114,7 @@ class HudTextParser(
                 )
             }
         }
+        FontSubsetRegistry.track(resource.font, keys, text)
         TextRenderer(
             text,
             HudTextData(

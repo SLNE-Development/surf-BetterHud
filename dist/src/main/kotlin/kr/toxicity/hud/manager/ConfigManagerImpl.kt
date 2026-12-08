@@ -7,6 +7,7 @@ import kr.toxicity.hud.api.version.MinecraftVersion
 import kr.toxicity.hud.configuration.PluginConfiguration
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.PackType
+import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.resource.KeyResource
 import kr.toxicity.hud.util.*
@@ -125,6 +126,7 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
     }
 
     override fun preReload() {
+        FontSubsetRegistry.reset()
         runCatching {
             File(DATA_FOLDER, "version.txt").bufferedWriter().use {
                 it.write(BOOTSTRAP.version())
@@ -224,6 +226,7 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             removeDefaultHotbar = yaml.getAsBoolean("remove-default-hotbar", false)
             disableLegacyOffset = yaml.getAsBoolean("disable-legacy-offset", false)
             mergeWithExternalResources = yaml.getAsBoolean("merge-with-external-resources", true)
+            FontSubsetRegistry.configure(yaml)
         }.handleFailure {
             "Unable to load config.yml"
         }
