@@ -27,7 +27,7 @@ internal class PackBuildCache(
             digest.update(length.array())
             digest.update(bytes)
         }
-        field("betterhud-zip-v1".encodeToByteArray())
+        field("betterhud-zip-v2-deterministic".encodeToByteArray())
         field(this.target.toString().encodeToByteArray())
         field(protection.toString().encodeToByteArray())
         for ((path, bytes) in files.toSortedMap()) {
@@ -51,7 +51,8 @@ internal class PackBuildCache(
     }.getOrNull()
 
     fun commit(outputDigest: ByteArray) {
-        Files.createDirectories(marker.toAbsolutePath().parent)
-        Files.writeString(marker, inputHash + "\n" + HexFormat.of().formatHex(outputDigest) + "\n")
+        AtomicFileOutput.replace(marker) {
+            Files.writeString(it, inputHash + "\n" + HexFormat.of().formatHex(outputDigest) + "\n")
+        }
     }
 }

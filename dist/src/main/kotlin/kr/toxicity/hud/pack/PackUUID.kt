@@ -5,6 +5,7 @@ import kr.toxicity.hud.util.handle
 import kr.toxicity.hud.util.subFolder
 import java.io.File
 import java.security.MessageDigest
+import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
 
@@ -26,10 +27,12 @@ data class PackUUID(
                 _previous = value?.apply {
                     cacheFile.run {
                         runCatching {
-                            bufferedWriter().use {
-                                it.write(Base64.getEncoder().encodeToString(digest) + '\n')
-                                it.write(hash + '\n')
-                                it.write(uuid.toString())
+                            AtomicFileOutput.replace(toPath()) { staging ->
+                                Files.newBufferedWriter(staging).use {
+                                    it.write(Base64.getEncoder().encodeToString(digest) + '\n')
+                                    it.write(hash + '\n')
+                                    it.write(uuid.toString())
+                                }
                             }
                             true
                         }.getOrElse {

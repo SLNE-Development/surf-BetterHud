@@ -7,15 +7,9 @@ import kr.toxicity.hud.util.info
 import kr.toxicity.hud.util.subFolder
 import java.io.File
 import java.math.BigDecimal
-import java.math.BigInteger
 import java.nio.file.Files
-import java.security.DigestOutputStream
-import java.security.MessageDigest
 import java.text.DecimalFormat
 import java.util.*
-import java.util.zip.Deflater
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 enum class PackType {
     FOLDER {
@@ -63,28 +57,9 @@ enum class PackType {
             val previousDigest = cache.currentDigest()
             val packUuid = if (previousDigest == null) {
                 invalidateLegacyHash()
-                file.parentFile?.mkdirs()
-                val digest = MessageDigest.getInstance("SHA-1")
-                file.outputStream()
-                    .buffered()
-                    .let { DigestOutputStream(it, digest) }
-                    .let { ZipOutputStream(it) }
-                    .use { zip ->
-                        zip.setComment("BetterHud's resource pack.")
-                        zip.setLevel(Deflater.BEST_COMPRESSION)
-                        byteMap.forEach {
-                            val entry = ZipEntry(it.key)
-                            zip.putNextEntry(entry)
-                            zip.write(it.value)
-                            zip.closeEntry()
-                            if (ConfigManagerImpl.enableProtection) {
-                                entry.crc = it.value.size.toLong()
-                                entry.size = BigInteger(it.value).mod(BigInteger.valueOf(Long.MAX_VALUE)).toLong()
-                            }
-                        }
-                    }
+                val digest = PackZipWriter.write(file.toPath(), byteMap, ConfigManagerImpl.enableProtection)
                 info("Zip packed: ${file.length().mbFormat()}")
-                PackUUID.from(digest).also { uuid ->
+                PackUUID.fromDigest(digest).also { uuid ->
                     uuid.save()
                     cache.commit(uuid.digest)
                 }
