@@ -17,6 +17,7 @@ jobs:
       java-version: "25"
       maven-publish: false
       require-version-change: true
+      pre-build-command: ./gradlew :dist:test --parallel --no-scan --stacktrace
     # The shared workflow currently requires both secrets even for build-only releases.
     # No Maven publishing credentials are needed or passed to this fork.
     secrets:
