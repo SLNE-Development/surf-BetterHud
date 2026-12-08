@@ -21,6 +21,7 @@ import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.util.*
 import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class PopupImpl(
     override val id: String,
@@ -141,31 +142,8 @@ class PopupImpl(
 
     override fun getMaxStack(): Int = move.locations.size
     override fun show(reason: UpdateEvent, player: HudPlayer): PopupUpdater? {
-        if (!keyMapping) return show0(reason, player)
-        val key = reason.key
-        val keys = player.popupKeyMap
-        while (true) {
-            val existing = keys[key] ?: break
-            if (existing.update()) return null
-            keys.remove(key, existing)
-        }
-
-        val candidate = show0(reason, player) ?: return null
-        // Never hold the key-map lock while attaching/updating a popup group.
-        // A concurrent show may have published another updater in the meantime.
-        while (true) {
-            val existing = keys.putIfAbsent(key, candidate)
-            if (existing == null) {
-                if (candidate.isAttached()) return candidate
-                keys.remove(key, candidate)
-                return null
-            }
-            if (existing.update()) {
-                candidate.remove()
-                return null
-            }
-            keys.remove(key, existing)
-        }
+        if (keyMapping && PopupKeyRegistry.refresh(player.popupKeyMap, reason.key)) return null
+        return show0(reason, player)
     }
 
     private interface AttachedUpdater : PopupUpdater {
@@ -201,23 +179,30 @@ class PopupImpl(
                 if (keyMapping) player.popupKeyMap.remove(key, handle)
             }
         )
-        var attached: PopupIteratorGroup? = null
+        val attached = AtomicReference<PopupIteratorGroup?>()
         val groups = player.popupGroupIteratorMap
+        val keys = player.popupKeyMap
         handle = object : AttachedUpdater {
             override fun isAttached(): Boolean {
-                val current = attached ?: return false
+                val current = attached.get() ?: return false
                 return PopupGroupRegistry.isAttached(groups, group, current, iterator)
             }
 
             override fun update(): Boolean {
-                val current = attached ?: return false
+                val current = attached.get()
+                if (current == null) {
+                    // A concurrent show can refresh a claimed key while its iterator is attaching.
+                    if (iterator.markedAsRemoval()) return false
+                    elapsed.set(0)
+                    return !iterator.markedAsRemoval()
+                }
                 return PopupGroupRegistry.update(groups, group, current, iterator) {
                     elapsed.set(0)
                 }
             }
 
             override fun remove() {
-                val current = attached
+                val current = attached.get()
                 if (current == null) iterator.remove()
                 else PopupGroupRegistry.remove(groups, group, current, iterator)
             }
@@ -227,8 +212,29 @@ class PopupImpl(
                 iterator.priority = index.coerceAtMost(iterator.maxIndex)
             }
         }
-        attached = PopupGroupRegistry.attach(groups, group, iterator) ?: return null
-        return handle
+        // Claim the key before mutating the group: a losing show must never shift or
+        // evict existing popups. No key-map lock is held during group registration.
+        if (keyMapping && !PopupKeyRegistry.claim(keys, key, handle)) {
+            iterator.remove()
+            return null
+        }
+        try {
+            if (iterator.markedAsRemoval() || (keyMapping && keys[key] !== handle)) {
+                handle.remove()
+                return null
+            }
+            val current = PopupGroupRegistry.attach(groups, group, iterator) ?: return null
+            attached.set(current)
+            // A hide, reload or removal can win while registration is in progress.
+            if (!handle.isAttached() || (keyMapping && keys[key] !== handle)) {
+                handle.remove()
+                return null
+            }
+            return handle
+        } catch (failure: Throwable) {
+            handle.remove()
+            throw failure
+        }
     }
 
     override fun equals(other: Any?): Boolean {
