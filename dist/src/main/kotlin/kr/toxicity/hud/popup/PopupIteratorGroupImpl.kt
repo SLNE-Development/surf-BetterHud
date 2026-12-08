@@ -4,10 +4,14 @@ import kr.toxicity.hud.api.component.WidthComponent
 import kr.toxicity.hud.api.popup.PopupIterator
 import kr.toxicity.hud.api.popup.PopupIteratorGroup
 import kr.toxicity.hud.api.popup.PopupSortType
+import java.util.Collections
+import java.util.IdentityHashMap
 
 class PopupIteratorGroupImpl : PopupIteratorGroup {
     // Indices change when popups move. They cannot serve as TreeSet identity.
     private val source = ArrayList<PopupIterator>()
+    // Guard both structures with the source monitor. Membership uses identity, not mutable indices.
+    private val members = Collections.newSetFromMap(IdentityHashMap<PopupIterator, Boolean>())
 
     override fun addIterator(iterator: PopupIterator) {
         val removed = ArrayList<PopupIterator>()
@@ -21,7 +25,7 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
                 } else position++
             }
 
-            if (source.any { it === iterator }) return@synchronized
+            if (members.contains(iterator)) return@synchronized
             if (iterator.markedAsRemoval() || (iterator.isUnique && source.any { it.name() == iterator.name() })) {
                 removed.add(iterator)
                 return@synchronized
@@ -56,6 +60,7 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
                         current.index -= shift
                         if (current.index < 0) {
                             entries.remove()
+                            members.remove(current)
                             removed.add(current)
                         }
                     }
@@ -64,13 +69,14 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
             }
 
             source.add(iterator)
+            members.add(iterator)
             source.sortBy { it.index }
         }
         removed.forEach { it.remove() }
     }
 
     internal fun containsIterator(iterator: PopupIterator): Boolean = synchronized(source) {
-        !iterator.markedAsRemoval() && source.any { it === iterator }
+        !iterator.markedAsRemoval() && members.contains(iterator)
     }
 
     internal fun removeIterator(iterator: PopupIterator) {
@@ -82,13 +88,16 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
     }
 
     private fun removeAtLocked(position: Int) {
-        source.removeAt(position)
+        members.remove(source.removeAt(position))
         for (index in position until source.size) source[index].index--
     }
 
     override fun clear() {
         val removed = synchronized(source) {
-            source.toList().also { source.clear() }
+            source.toList().also {
+                source.clear()
+                members.clear()
+            }
         }
         removed.forEach { it.remove() }
     }
@@ -98,7 +107,7 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
         val result = ArrayList<WidthComponent>()
         for (iterator in snapshot) {
             val position = synchronized(source) {
-                if (source.any { it === iterator }) iterator.index else null
+                if (members.contains(iterator)) iterator.index else null
             } ?: continue
 
             // Conditions and renderer callbacks can themselves call the popup API.

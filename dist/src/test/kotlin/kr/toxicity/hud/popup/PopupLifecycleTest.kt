@@ -16,7 +16,8 @@ import kotlin.test.*
 class PopupLifecycleTest {
     private class Iterator(private val label: String = "xp", private val unique: Boolean = false,
                            private val beforeIndex: () -> Unit = {},
-                           private val condition: () -> Boolean = { true }) : PopupIterator {
+                           private val condition: () -> Boolean = { true },
+                           private val pushing: Boolean = false) : PopupIterator {
         private var position = -1
         private var priorityValue = -1
         private val removal = AtomicBoolean()
@@ -36,7 +37,7 @@ class PopupLifecycleTest {
         override fun parent() = popup
         override fun isUnique() = unique
         override fun markedAsRemoval() = removed
-        override fun push() = false
+        override fun push() = pushing
         override fun getIndex(): Int { beforeIndex(); return position }
         override fun setIndex(index: Int) { position = index }
         override fun getMaxIndex() = 0
@@ -149,5 +150,36 @@ class PopupLifecycleTest {
         assertEquals(0, first.index)
         assertEquals(1, next.index)
         assertEquals(3, distant.index)
+    }
+
+    @Test fun membershipStaysConsistentAfterPushAndClear() {
+        val group = PopupIteratorGroupImpl()
+        val first = Iterator()
+        val second = Iterator("pushing", pushing = true)
+        group.addIterator(first)
+        group.addIterator(second)
+        assertTrue(first.removed)
+        assertFalse(group.containsIterator(first))
+        assertTrue(group.containsIterator(second))
+        assertEquals(1, group.index)
+        group.next()
+        assertEquals(1, second.renders)
+        group.clear()
+        assertFalse(group.containsIterator(second))
+        assertEquals(0, group.index)
+        assertTrue(second.removed)
+    }
+
+    @Test fun membershipPreventsAddingTheSameIteratorTwice() {
+        val group = PopupIteratorGroupImpl()
+        val iterator = Iterator()
+        group.addIterator(iterator)
+        group.addIterator(iterator)
+        assertEquals(1, group.index)
+        group.next()
+        assertEquals(1, iterator.renders)
+        group.removeIterator(iterator)
+        assertFalse(group.containsIterator(iterator))
+        assertEquals(0, group.index)
     }
 }
