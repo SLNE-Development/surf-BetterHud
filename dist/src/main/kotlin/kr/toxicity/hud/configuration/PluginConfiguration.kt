@@ -15,7 +15,8 @@ enum class PluginConfiguration(
     CONFIG("config.yml"),
     DATABASE("database.yml"),
     FONT("font.yml"),
-    SHADER("shader.yml")
+    SHADER("shader.yml"),
+    SMOOTH_ANIMATION("smooth-animation.yml")
     ;
 
     @Synchronized

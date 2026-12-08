@@ -37,7 +37,7 @@ internal class ClientShaderClock {
         val current = state
         if (revision < current.revision) return null
         if (revision == current.revision) return current
-        return State(revision, current.epoch + 1).also { state = it }
+        return State(revision, current.epoch + 1, normalTickRate = current.normalTickRate).also { state = it }
     }
 
     @Synchronized

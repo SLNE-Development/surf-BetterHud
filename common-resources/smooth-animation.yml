@@ -1,0 +1,6 @@
+# Experimental foundation on feat/smooth-animations.
+# This stage only observes the existing client time packets; it does not animate HUDs.
+# Enable on a test Paper/Folia server to validate the clock before enabling interpolation.
+observe-client-clock: false
+# Log transitions to ready/invalidated. Disable for normal play or load tests.
+clock-diagnostics: false

@@ -1,6 +1,7 @@
 package kr.toxicity.hud.player
 
 import kr.toxicity.command.SenderType
+import kr.toxicity.hud.animation.smooth.ClientShaderClock
 import kr.toxicity.hud.api.component.WidthComponent
 import kr.toxicity.hud.api.configuration.HudComponentSupplier
 import kr.toxicity.hud.api.configuration.HudObject
@@ -20,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.forEach
 
 abstract class HudPlayerImpl : HudPlayer {
+    internal val shaderClock = ClientShaderClock()
     private val locationSet = HashSet<PointedLocation>()
     private val componentMap = ConcurrentHashMap<HudObject.Identifier, HudComponentSupplier<*>>()
 

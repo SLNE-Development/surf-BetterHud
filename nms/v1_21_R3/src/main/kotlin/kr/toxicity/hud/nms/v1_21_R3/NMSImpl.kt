@@ -9,6 +9,7 @@ import io.netty.channel.ChannelPromise
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent
 import kr.toxicity.command.BetterCommandSource
 import kr.toxicity.command.impl.CommandModule
+import kr.toxicity.hud.animation.smooth.SmoothClockObserver
 import kr.toxicity.hud.api.BetterHud
 import kr.toxicity.hud.api.BetterHudAPI
 import kr.toxicity.hud.api.bukkit.nms.NMS
@@ -34,6 +35,11 @@ import net.minecraft.network.Connection
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.ComponentSerialization
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket
+import net.minecraft.network.protocol.game.ClientboundBundlePacket
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket
+import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.network.ServerCommonPacketListenerImpl
 import net.minecraft.server.network.ServerGamePacketListenerImpl
@@ -470,6 +476,17 @@ class NMSImpl : NMS {
             }
         }
 
+        // Observe only; never change, delay or send any clock packets.
+        private fun observeClock(msg: Any?) {
+            when (msg) {
+                is ClientboundSetTimePacket -> SmoothClockObserver.observeTime(owner, msg.gameTime())
+                is ClientboundTickingStatePacket -> SmoothClockObserver.observeTickRate(owner, msg.tickRate(), msg.isFrozen())
+                is ClientboundRespawnPacket, is ClientboundStartConfigurationPacket -> SmoothClockObserver.invalidate(owner)
+                // Vanilla bundles cannot be nested; observe the subpackets in wire order.
+                is ClientboundBundlePacket -> msg.subPackets().forEach { observeClock(it) }
+            }
+        }
+
         override fun write(ctx: ChannelHandlerContext?, msg: Any?, promise: ChannelPromise?) {
             if (msg is ClientboundBossEventPacket) {
 
@@ -480,6 +497,9 @@ class NMSImpl : NMS {
                     writeBossBar(buf, ctx, msg, promise)
                 } else super.write(ctx, msg, promise)
             } else {
+                // Capture before the time packet is forwarded. The HUD worker
+                // consumes immutable estimates; no Bukkit player/world access.
+                if (SmoothClockObserver.enabled) observeClock(msg)
                 super.write(ctx, msg, promise)
             }
         }
