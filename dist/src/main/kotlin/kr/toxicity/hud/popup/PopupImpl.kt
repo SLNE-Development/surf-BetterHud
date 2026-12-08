@@ -5,6 +5,7 @@ import kr.toxicity.hud.api.configuration.HudObjectType
 import kr.toxicity.hud.api.player.HudPlayer
 import kr.toxicity.hud.api.popup.Popup
 import kr.toxicity.hud.api.popup.Popup.FrameType
+import kr.toxicity.hud.api.popup.PopupIteratorGroup
 import kr.toxicity.hud.api.popup.PopupSortType
 import kr.toxicity.hud.api.popup.PopupUpdater
 import kr.toxicity.hud.api.update.UpdateEvent
@@ -19,6 +20,7 @@ import kr.toxicity.hud.placeholder.PlaceholderSource
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.util.*
 import java.util.*
+import java.util.concurrent.atomic.AtomicInteger
 
 class PopupImpl(
     override val id: String,
@@ -139,47 +141,47 @@ class PopupImpl(
 
     override fun getMaxStack(): Int = move.locations.size
     override fun show(reason: UpdateEvent, player: HudPlayer): PopupUpdater? {
-        if (keyMapping) {
-            player.popupKeyMap[reason.key]?.let {
-                if (it.update()) return null
-                else player.popupKeyMap.remove(reason.key)
-            }
+        if (!keyMapping) return show0(reason, player)
+        val key = reason.key
+        val keys = player.popupKeyMap
+        while (true) {
+            val existing = keys[key] ?: break
+            if (existing.update()) return null
+            keys.remove(key, existing)
         }
-        return show0(reason, player)?.apply {
-            if (keyMapping) {
-                player.popupKeyMap[reason.key] = this
+
+        val candidate = show0(reason, player) ?: return null
+        // Never hold the key-map lock while attaching/updating a popup group.
+        // A concurrent show may have published another updater in the meantime.
+        while (true) {
+            val existing = keys.putIfAbsent(key, candidate)
+            if (existing == null) {
+                if (candidate.isAttached()) return candidate
+                keys.remove(key, candidate)
+                return null
             }
+            if (existing.update()) {
+                candidate.remove()
+                return null
+            }
+            keys.remove(key, existing)
         }
     }
-    private fun show0(reason: UpdateEvent, player: HudPlayer): PopupUpdater? {
+
+    private interface AttachedUpdater : PopupUpdater {
+        fun isAttached(): Boolean
+    }
+
+    private fun show0(reason: UpdateEvent, player: HudPlayer): AttachedUpdater? {
         val key = reason.key
-        val get = player.popupGroupIteratorMap.computeIfAbsent(group) {
-            PopupIteratorGroupImpl()
-        }
         val buildCondition = conditions build reason
         if (!buildCondition(player)) return null
-        var updater = {
-        }
-        var cond = {
-            buildCondition(player)
-        }
-        if (duration > 0) {
-            val old = cond
-            var i = 0
-            val old2 = updater
-            updater = {
-                i = 0
-                old2()
-            }
-            cond = {
-                ++i < duration && old()
-            }
+        val elapsed = AtomicInteger()
+        val cond = {
+            (duration <= 0 || elapsed.incrementAndGet() < duration) && buildCondition(player)
         }
         val value = index?.invoke(reason)?.invoke(player) ?: -1
-        val remove0 = {
-            player.popupKeyMap.remove(key)
-            Unit
-        }
+        lateinit var handle: AttachedUpdater
         val iterator = PopupIteratorImpl(
             reason,
             player,
@@ -195,24 +197,38 @@ class PopupImpl(
             alwaysCheckCondition,
             value,
             cond,
-            remove0
+            {
+                if (keyMapping) player.popupKeyMap.remove(key, handle)
+            }
         )
-        get.addIterator(iterator)
-        return object : PopupUpdater {
+        var attached: PopupIteratorGroup? = null
+        val groups = player.popupGroupIteratorMap
+        handle = object : AttachedUpdater {
+            override fun isAttached(): Boolean {
+                val current = attached ?: return false
+                return PopupGroupRegistry.isAttached(groups, group, current, iterator)
+            }
+
             override fun update(): Boolean {
-                if (iterator.markedAsRemoval()) return false
-                updater()
-                return true
+                val current = attached ?: return false
+                return PopupGroupRegistry.update(groups, group, current, iterator) {
+                    elapsed.set(0)
+                }
             }
+
             override fun remove() {
-                iterator.remove()
-                if (get.index == 0) player.popupGroupIteratorMap.remove(group)
+                val current = attached
+                if (current == null) iterator.remove()
+                else PopupGroupRegistry.remove(groups, group, current, iterator)
             }
+
             override fun getIndex(): Int = iterator.index
             override fun setIndex(index: Int) {
                 iterator.priority = index.coerceAtMost(iterator.maxIndex)
             }
         }
+        attached = PopupGroupRegistry.attach(groups, group, iterator) ?: return null
+        return handle
     }
 
     override fun equals(other: Any?): Boolean {

@@ -11,6 +11,7 @@ import kr.toxicity.hud.api.player.PointedLocation
 import kr.toxicity.hud.api.popup.PopupIteratorGroup
 import kr.toxicity.hud.api.popup.PopupUpdater
 import kr.toxicity.hud.component.WidthComponentAccumulator
+import kr.toxicity.hud.popup.PopupGroupRegistry
 import kr.toxicity.hud.manager.*
 import kr.toxicity.hud.util.*
 import net.kyori.adventure.bossbar.BossBar
@@ -132,17 +133,8 @@ abstract class HudPlayerImpl : HudPlayer {
                     "Unable to update ${k}."
                 }.getOrDefault(true)
             }
-            val popupGroupIterator = popupGroup.values.iterator()
-            while (popupGroupIterator.hasNext()) {
-                val next = popupGroupIterator.next()
-                if (next.index == 0) {
-                    popupGroupIterator.remove()
-                    continue
-                }
-                val comp = next.next()
-                if (comp.isEmpty()) {
-                    popupGroupIterator.remove()
-                } else compList += comp
+            popupGroup.forEach { (name, group) ->
+                compList.addAll(PopupGroupRegistry.render(popupGroup, name, group))
             }
         }
         if (updateCoalescer.isClosed) return

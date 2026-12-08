@@ -4,108 +4,126 @@ import kr.toxicity.hud.api.component.WidthComponent
 import kr.toxicity.hud.api.popup.PopupIterator
 import kr.toxicity.hud.api.popup.PopupIteratorGroup
 import kr.toxicity.hud.api.popup.PopupSortType
-import java.util.*
 
 class PopupIteratorGroupImpl : PopupIteratorGroup {
-    private val sourceSet = TreeSet<PopupIterator>()
+    // Indices change when popups move. They cannot serve as TreeSet identity.
+    private val source = ArrayList<PopupIterator>()
 
     override fun addIterator(iterator: PopupIterator) {
-        synchronized(sourceSet) {
-            if (iterator.isUnique && contains(iterator.name())) return
-            val map = HashSet<Int>()
-            val loop = sourceSet.iterator()
-            while (loop.hasNext()) {
-                val next = loop.next()
-                if (next.markedAsRemoval()) next.remove()
-                else map += next.index
+        val removed = ArrayList<PopupIterator>()
+        synchronized(source) {
+            var position = 0
+            while (position < source.size) {
+                val current = source[position]
+                if (current.markedAsRemoval()) {
+                    removeAtLocked(position)
+                    removed.add(current)
+                } else position++
             }
-            val i = if (iterator.index < 0) when (iterator.sortType) {
+
+            if (source.any { it === iterator }) return@synchronized
+            if (iterator.markedAsRemoval() || (iterator.isUnique && source.any { it.name() == iterator.name() })) {
+                removed.add(iterator)
+                return@synchronized
+            }
+
+            val index = if (iterator.index >= 0) iterator.index else when (iterator.sortType) {
                 PopupSortType.FIRST -> 0
-                PopupSortType.LAST -> run {
-                    var i = 0
-                    while (map.contains(i)) i++
-                    i
-                }
-            } else iterator.index
-            iterator.index = i
-            if (map.contains(i)) {
-                var t = 0
-                var biggest = i
-                val more = sourceSet.filter {
-                    it.index >= i
-                }
-                val newValue = ArrayList<PopupIterator>(more.size)
-                while (t < more.size && more[t].index >= biggest) {
-                    val get = more[t++]
-                    if (sourceSet.remove(get)) {
-                        biggest = ++get.index
-                        newValue += get
+                PopupSortType.LAST -> {
+                    var free = 0
+                    for (current in source) {
+                        if (current.index == free) free++
+                        else if (current.index > free) break
                     }
+                    free
                 }
-                if (newValue.isNotEmpty()) sourceSet.addAll(newValue)
             }
+            iterator.index = index
+            // Shift only the occupied run beginning at the requested index.
+            var occupied = index
+            for (current in source) {
+                if (current.index < occupied) continue
+                if (current.index != occupied) break
+                current.index = ++occupied
+            }
+
             if (iterator.index >= iterator.parent().maxStack && iterator.push()) {
-                val minus = iterator.index - iterator.parent().maxStack + 1
-                sourceSet.removeIf {
-                    if (it.priority < 0) {
-                        it.index -= minus
-                        it.index < 0
-                    } else false
-                }
-                iterator.index -= minus
-            }
-            sourceSet += iterator
-        }
-    }
-
-    override fun clear() {
-        synchronized(sourceSet) {
-            sourceSet.forEach {
-                it.remove()
-            }
-            sourceSet.clear()
-        }
-    }
-
-    private fun checkCondition(iterator: PopupIterator): Boolean {
-        if (iterator.markedAsRemoval()) {
-            return false
-        }
-        if (iterator.index < 0 || !iterator.available()) return false
-        return true
-    }
-
-    override fun next(): List<WidthComponent> {
-        synchronized(sourceSet) {
-            val copy = sourceSet.toList()
-            val result = ArrayList<WidthComponent>()
-            var i = 0
-            sourceSet.removeIf { next ->
-                i++
-                (if (next.index > next.maxIndex) {
-                    !next.canSave() || (next.alwaysCheckCondition() && !next.available())
-                } else if (checkCondition(next)) {
-                    result += next.next()
-                    false
-                } else true).apply {
-                    if (this) {
-                        next.remove()
-                        copy.subList(i, copy.size).forEach {
-                            it.index--
+                val shift = iterator.index - iterator.parent().maxStack + 1
+                val entries = source.iterator()
+                while (entries.hasNext()) {
+                    val current = entries.next()
+                    if (current.priority < 0) {
+                        current.index -= shift
+                        if (current.index < 0) {
+                            entries.remove()
+                            removed.add(current)
                         }
                     }
                 }
+                iterator.index -= shift
             }
-            return result
+
+            source.add(iterator)
+            source.sortBy { it.index }
         }
+        removed.forEach { it.remove() }
     }
 
-    override fun contains(name: String): Boolean {
-        return synchronized(sourceSet) {
-            sourceSet.any {
-                it.name() == name
-            }
-        }
+    internal fun containsIterator(iterator: PopupIterator): Boolean = synchronized(source) {
+        !iterator.markedAsRemoval() && source.any { it === iterator }
     }
-    override fun getIndex(): Int = sourceSet.size
+
+    internal fun removeIterator(iterator: PopupIterator) {
+        synchronized(source) {
+            val position = source.indexOfFirst { it === iterator }
+            if (position >= 0) removeAtLocked(position)
+        }
+        iterator.remove()
+    }
+
+    private fun removeAtLocked(position: Int) {
+        source.removeAt(position)
+        for (index in position until source.size) source[index].index--
+    }
+
+    override fun clear() {
+        val removed = synchronized(source) {
+            source.toList().also { source.clear() }
+        }
+        removed.forEach { it.remove() }
+    }
+
+    override fun next(): List<WidthComponent> {
+        val snapshot = synchronized(source) { source.toList() }
+        val result = ArrayList<WidthComponent>()
+        for (iterator in snapshot) {
+            val position = synchronized(source) {
+                if (source.any { it === iterator }) iterator.index else null
+            } ?: continue
+
+            // Conditions and renderer callbacks can themselves call the popup API.
+            // Neither callback may run while holding the collection monitor.
+            val remove = when {
+                iterator.markedAsRemoval() || position < 0 -> true
+                position > iterator.maxIndex -> !iterator.canSave() ||
+                    (iterator.alwaysCheckCondition() && !iterator.available())
+                !iterator.available() -> true
+                else -> {
+                    if (containsIterator(iterator)) {
+                        val rendered = if (iterator is PopupIteratorImpl) iterator.renderAt(position) else iterator.next()
+                        if (containsIterator(iterator)) result.addAll(rendered)
+                    }
+                    false
+                }
+            }
+            if (remove) removeIterator(iterator)
+        }
+        return result
+    }
+
+    override fun contains(name: String): Boolean = synchronized(source) {
+        source.any { !it.markedAsRemoval() && it.name() == name }
+    }
+
+    override fun getIndex(): Int = synchronized(source) { source.size }
 }
