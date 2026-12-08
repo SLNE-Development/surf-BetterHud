@@ -499,7 +499,9 @@ class NMSImpl : NMS {
             } else {
                 // Capture before the time packet is forwarded. The HUD worker
                 // consumes immutable estimates; no Bukkit player/world access.
-                if (SmoothClockObserver.enabled) observeClock(msg)
+                if (SmoothClockObserver.enabled) {
+                    runCatching { observeClock(msg) }.onFailure(SmoothClockObserver::observerFailed)
+                }
                 super.write(ctx, msg, promise)
             }
         }

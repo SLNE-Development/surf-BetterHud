@@ -4,6 +4,7 @@ import kr.toxicity.hud.api.player.HudPlayer
 import kr.toxicity.hud.api.yaml.YamlObject
 import kr.toxicity.hud.player.HudPlayerImpl
 import kr.toxicity.hud.util.info
+import kr.toxicity.hud.util.warn
 import org.jetbrains.annotations.ApiStatus
 
 /**
@@ -28,6 +29,16 @@ object SmoothClockObserver {
             yaml.getAsBoolean("clock-diagnostics", false),
             settings.revision + 1
         )
+    }
+
+    /** A clock observer must never prevent an unrelated packet from being sent. */
+    @Synchronized
+    fun observerFailed(failure: Throwable) {
+        if (!settings.enabled) return
+        disable()
+        runCatching {
+            warn("Smooth clock observer disabled after ${failure.javaClass.simpleName}: ${failure.message}")
+        }
     }
 
     fun observeTime(player: HudPlayer, gameTime: Long) {

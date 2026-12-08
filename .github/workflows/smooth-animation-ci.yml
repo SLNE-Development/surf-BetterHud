@@ -1,0 +1,42 @@
+name: Smooth animations test build
+
+on:
+  push:
+    branches:
+      - feat/smooth-animations
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smooth-animation-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/feat/smooth-animations'
+    runs-on: self-hosted
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          allow-snapshot-wrappers: true
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+      - name: Run regression tests and build Bukkit test JAR
+        run: ./gradlew :dist:test :bootstrap:bukkit:shadowJar --parallel --no-scan --stacktrace
+      - name: Upload test JAR (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterHud-smooth-clock-${{ github.sha }}
+          path: build/libs/BetterHud-bukkit-*.jar
+          if-no-files-found: error
+          retention-days: 7
