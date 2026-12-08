@@ -49,11 +49,3 @@ tasks {
         prefix("me.lucko.jarrelocator")
     }
 }
-
-
-modrinth {
-    uploadFile.set(tasks.shadowJar)
-    versionName = "BetterHud ${project.version} for Velocity"
-    gameVersions = SUPPORTED_MINECRAFT_VERSION
-    loaders = listOf("velocity")
-}

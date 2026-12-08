@@ -83,18 +83,3 @@ tasks {
         enabled = false
     }
 }
-
-
-modrinth {
-    uploadFile.set(tasks.jar)
-    versionName = "BetterHud ${project.version} for Fabric"
-    gameVersions = SUPPORTED_MINECRAFT_VERSION.subList(
-        SUPPORTED_MINECRAFT_VERSION.indexOf(supportedVersion),
-        SUPPORTED_MINECRAFT_VERSION.size
-    )
-    loaders = listOf("fabric", "quilt")
-    required.version("fabric-api", libs.versions.fabric.api.get())
-    required.version("fabric-language-kotlin", libs.versions.fabric.language.kotlin.get())
-    optional.project("polymer", "placeholder-api", "luckperms")
-    environment = "server_only"
-}

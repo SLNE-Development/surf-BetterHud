@@ -1,10 +1,6 @@
-import io.papermc.hangarpublishplugin.model.Platforms
-
 plugins {
     alias(libs.plugins.conventions.standard)
-    id("com.modrinth.minotaur")
     id("xyz.jpenilla.run-paper") version "3.1.0"
-    id("io.papermc.hangar-publish-plugin") version "0.1.4"
 }
 
 val minecraft = property("minecraft_version")!!.toString()
@@ -43,15 +39,6 @@ tasks.register("velocityJar") {
     dependsOn(velocity.tasks.build)
 }
 
-tasks.register("modrinthPublish") {
-    finalizedBy(
-        tasks.modrinthSyncBody,
-        bukkit.tasks.modrinth,
-        fabric.tasks.modrinth,
-        velocity.tasks.modrinth
-    )
-}
-
 tasks {
     runServer {
         version(minecraft)
@@ -76,36 +63,4 @@ tasks {
             javadocJar
         )
     }
-}
-
-hangarPublish {
-    publications.register("plugin") {
-        version = project.version as String
-        id = "BetterHud"
-        apiKey = System.getenv("HANGAR_API_TOKEN")
-        val log = System.getenv("COMMIT_MESSAGE")
-        if (log != null) {
-            changelog = log
-            channel = "Snapshot"
-        } else {
-            changelog = rootProject.file("changelog/${project.version}.md").readText()
-            channel = "Release"
-        }
-        platforms {
-            register(Platforms.PAPER) {
-                jar = file("build/libs/${project.name}-bukkit-${project.version}.jar")
-                platformVersions = SUPPORTED_MINECRAFT_VERSION
-            }
-            register(Platforms.VELOCITY) {
-                jar = file("build/libs/${project.name}-velocity-${project.version}.jar")
-                platformVersions = listOf("3.3", "3.4", "3.5")
-            }
-        }
-    }
-}
-
-modrinth {
-    token = System.getenv("MODRINTH_API_TOKEN")
-    projectId = "betterhud2"
-    syncBodyFrom = rootProject.file("BANNER.md").readText()
 }

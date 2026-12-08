@@ -175,11 +175,3 @@ tasks {
         prefix("me.lucko.jarrelocator")
     }
 }
-
-
-modrinth {
-    uploadFile.set(tasks.shadowJar)
-    versionName = "BetterHud ${project.version} for Bukkit"
-    gameVersions = SUPPORTED_MINECRAFT_VERSION
-    loaders = listOf("bukkit", "spigot", "paper", "folia", "purpur")
-}
