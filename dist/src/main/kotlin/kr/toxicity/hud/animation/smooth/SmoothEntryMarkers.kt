@@ -6,7 +6,6 @@ import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.util.*
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.format.TextDecoration
 
 /** Immutable per-reload marker table, shared by every eligible popup instance. */
 internal class SmoothEntryMarkers(private val key: Key) {

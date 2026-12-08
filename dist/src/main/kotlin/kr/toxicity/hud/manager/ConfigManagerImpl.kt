@@ -243,7 +243,7 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             mergeWithExternalResources = yaml.getAsBoolean("merge-with-external-resources", true)
             FontSubsetRegistry.configure(yaml)
             val smooth = PluginConfiguration.SMOOTH_ANIMATION.create()
-            SmoothEntryRendering.configure(smooth, tickSpeed)
+            SmoothEntryRendering.configure(smooth)
             SmoothClockObserver.configure(smooth)
         }.handleFailure {
             "Unable to load config.yml"

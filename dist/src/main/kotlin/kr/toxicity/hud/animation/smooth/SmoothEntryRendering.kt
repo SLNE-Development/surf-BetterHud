@@ -24,18 +24,19 @@ import kotlin.math.abs
 internal object SmoothEntryRendering {
     private const val MAX_PROFILES = 16
     internal data class Profile(val id: Int, val name: String, val points: List<PixelLocation>,
-                                val delay: Int, val markers: SmoothEntryMarkers) {
+                                val delay: Int, val diagnostics: Boolean, val markers: SmoothEntryMarkers) {
         val duration get() = points.lastIndex
     }
 
     var enabled = false
         private set
     private var delay = 1
-    private var updateInterval = 1L
+    private var diagnostics = false
     private var allowlist = emptyList<Regex>()
     private val profiles = TreeMap<Int, Profile>()
     private var markers: SmoothEntryMarkers? = null
-    val hasProfiles: Boolean @Synchronized get() = profiles.isNotEmpty()
+    val hasProfiles: Boolean
+        @Synchronized get() = profiles.isNotEmpty()
 
     @Synchronized
     fun reset() {
@@ -46,7 +47,7 @@ internal object SmoothEntryRendering {
     }
 
     @Synchronized
-    fun configure(yaml: YamlObject, tickSpeed: Long) {
+    fun configure(yaml: YamlObject) {
         if (!yaml.getAsBoolean("enabled", false)) return
         allowlist = yaml["popups"]?.asArray()?.map {
             Regex(it.asString().split('*').joinToString(".*") { part -> Regex.escape(part) })
@@ -55,11 +56,7 @@ internal object SmoothEntryRendering {
             info("Smooth entry: enabled, but the popup allowlist is empty.")
             return
         }
-        if (tickSpeed !in 1..20) {
-            warn("Smooth entry disabled: tick-speed must be 1..20.")
-            return
-        }
-        val validation = runCatching {
+         val validation = runCatching {
             PackOverlay.entries.forEach {
                 SmoothEntryShader.validateVertex(ShaderType.TEXT_VERTEX.lines(it.overlayName))
             }
@@ -69,7 +66,7 @@ internal object SmoothEntryRendering {
             return
         }
         delay = yaml.getAsInt("presentation-delay-ticks", 1).coerceIn(0, 5)
-        updateInterval = tickSpeed
+        diagnostics = yaml.getAsBoolean("entry-diagnostics", false)
         enabled = true
     }
 
@@ -87,7 +84,7 @@ internal object SmoothEntryRendering {
             points.size !in 2..201) return skip("requires a local PLAY_ONCE animation with 2..201 samples")
         if (layout.align != LayoutAlign.LEFT || layout.offset != LayoutOffset.LEFT || layout.head.isNotEmpty())
             return skip("requires left/left alignment and no heads")
-        if (parent.tick() !in 1..(20L / updateInterval) || parent.move.locations.size !in 1..256)
+        if (parent.tick() !in 1..20 || parent.move.locations.size !in 1..256)
             return skip("unsupported update interval or stack size")
         if (points.any { abs(it.x.toLong()) > 1024 || abs(it.y.toLong()) > 1024 || !it.opacity.isFinite() ||
                 it.opacity !in 0.0..1.0 }) return skip("animation curve out of bounds")
@@ -104,7 +101,7 @@ internal object SmoothEntryRendering {
         val id = (name.hashCode() and Int.MAX_VALUE).coerceAtLeast(1)
         if (id in profiles) return skip("profile ID collision")
         val table = markers ?: SmoothEntryMarkers(createAdventureKey("surf_smooth_entry")).also { markers = it }
-        return Profile(id, name, points.toList(), delay, table).also {
+        return Profile(id, name, points.toList(), delay, diagnostics, table).also {
             profiles[id] = it
             info("Smooth entry: registered $name (${it.duration} ticks).")
         }

@@ -29,6 +29,31 @@ class SmoothEntryShaderTest {
     }
 
     @Test
+    fun markersPreserveTheOriginalComponentAndLogicalWidth() {
+        val key = Key.key("hud", "offsets")
+        val own = Key.key("hud", "smooth")
+        val text = Component.text("Hello", NamedTextColor.GOLD).font(own)
+        val component = WidthComponent(Component.text().append(text), 20)
+        val original = component.component.build()
+        val markers = SmoothEntryMarkers(key)
+        val first = markers.wrap(component, 7)
+        val second = markers.wrap(component, 7)
+        assertEquals(20, first.width)
+        assertEquals(original, component.component.build())
+        assertEquals(first.component.build(), second.component.build())
+        val parts = first.component.build().children()
+        assertEquals(3, parts.size)
+        assertEquals(key, parts.first().font())
+        assertEquals(key, parts.last().font())
+        assertEquals(original, parts[1])
+        for (marker in listOf(parts.first(), parts.last())) {
+            TextDecoration.entries.forEach {
+                assertEquals(TextDecoration.State.FALSE, marker.decoration(it))
+            }
+        }
+    }
+
+    @Test
     fun geometryGuardAcceptsOwnedTextAndRejectsForeignFontsOrVisibleDecorations() {
         val own = Key.key("hud", "smooth")
         val other = Key.key("foreign", "font")

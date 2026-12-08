@@ -17,6 +17,20 @@ internal class SmoothEntryState(private val duration: Int, private val delay: In
     private var epoch = 0L
     private var revision = 0L
     private var lastTime = 0L
+    private var reportedSmooth = false
+    private var reportedFallback = false
+
+    fun reportSmoothOnce(): Boolean {
+        if (reportedSmooth) return false
+        reportedSmooth = true
+        return true
+    }
+
+    fun reportFallbackOnce(): Boolean {
+        if (reportedFallback) return false
+        reportedFallback = true
+        return true
+    }
 
     init {
         require(duration in 1..200 && delay in 0..5)

@@ -11,3 +11,6 @@ presentation-delay-ticks: 1
 observe-client-clock: false
 # Log transitions to ready/invalidated. Disable for normal play or load tests.
 clock-diagnostics: false
+# Log once per popup instance when the smooth renderer is used or falls back.
+# Disable this for production/high player counts.
+entry-diagnostics: false

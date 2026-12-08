@@ -19,6 +19,7 @@ import kr.toxicity.hud.location.GuiLocation
 import kr.toxicity.hud.location.LocationGroup
 import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.manager.EncodeManager
+import kr.toxicity.hud.manager.ConfigManagerImpl
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.optimization.SharedTextRendering
 import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
@@ -56,7 +57,12 @@ class PopupLayout(
     fun getComponent(reason: UpdateEvent, frameSupplier: (HudPlayer) -> Long = { it.tick }): (HudPlayer, Int) -> Runner<WidthComponent> {
         val build = layout.conditions build reason
         // getComponent is called once per popup instance; all stack slots share this state.
-        val entry = entryProfile?.let { SmoothEntryState(it.duration, it.delay) }
+        // A generator with tick-speed=0 must still produce exactly the same pack.
+        // Runtime update-interval restrictions only decide which existing variant is used.
+        val interval = ConfigManagerImpl.tickSpeed
+        val entry = entryProfile?.takeIf {
+            interval in 1..20 && parent.tick() in 1..(20L / interval)
+        }?.let { SmoothEntryState(it.duration, it.delay) }
         val map = groups.map {
             it.getComponent(reason, frameSupplier, entry).let { componentBuilder ->
                 { player: HudPlayer ->
@@ -86,22 +92,34 @@ class PopupLayout(
                 val m = elements.map {
                     it.getComponent(reason, frame)(p)
                 }
-                val animated = smooth?.getSmoothComponent(reason, frame)?.invoke(p)
-                val clock = { SmoothClockObserver.read(p) }
-                Runner {
-                    val current = frame()
-                    if (entry == null || animated == null) {
-                        layout.animation.type.choose(m, current)()
-                    } else {
+                val animated = if (entry != null) smooth?.getSmoothComponent(reason, frame)?.invoke(p) else null
+                if (entry == null || animated == null) {
+                    Runner { layout.animation.type.choose(m, frame())() }
+                } else {
+                    val profile = checkNotNull(entryProfile)
+                    val clock = { SmoothClockObserver.read(p) }
+                    Runner {
+                        val current = frame()
+                        fun legacy(reason: String): WidthComponent {
+                            if (profile.diagnostics && entry.reportFallbackOnce()) {
+                                info("Smooth entry: fallback ${profile.name} ($reason).")
+                            }
+                            return layout.animation.type.choose(m, current)()
+                        }
                         when (val stamp = entry.select(current, clock)) {
-                            SmoothEntryState.LEGACY -> layout.animation.type.choose(m, current)()
+                            SmoothEntryState.LEGACY -> legacy("clock unavailable or changed")
                             SmoothEntryState.FINISHED -> m.last()()
                             else -> {
                                 val component = animated()
                                 if (component == null) {
                                     entry.fallback()
-                                    layout.animation.type.choose(m, current)()
-                                } else checkNotNull(entryProfile).markers.wrap(component, stamp)
+                                    legacy("unsafe geometry, font or decoration")
+                                } else {
+                                    if (profile.diagnostics && entry.reportSmoothOnce()) {
+                                        info("Smooth entry: rendering ${profile.name} (stamp=$stamp).")
+                                    }
+                                    profile.markers.wrap(component, stamp)
+                                }
                             }
                         }
                     }
@@ -111,7 +129,7 @@ class PopupLayout(
     }
     private inner class PopupElement(pair: LocationGroup, val array: JsonArray, location: PixelLocation,
                                      private val smoothProfile: SmoothEntryRendering.Profile? = null) {
-        private val ownedFonts = hashSetOf(parent.imageKey)
+        private val ownedFonts = if (smoothProfile != null) hashSetOf(parent.imageKey) else null
         private val elementGui = pair.gui + parent.gui + globalLocation
         private val elementPixel = globalPixel + location
 
@@ -133,14 +151,14 @@ class PopupLayout(
         }
 
         fun getSmoothComponent(reason: UpdateEvent, frameSupplier: () -> Long): (HudPlayer) -> Runner<WidthComponent?> {
-            check(smoothProfile != null)
+            val fonts = checkNotNull(ownedFonts)
             val providers = renderers.map { it.render(reason) }
             return { player ->
                 val result = providers.map { it(player) }
                 Runner {
                     val container = LayoutComponentContainer(layout.offset, layout.align, max)
                     if (container.appendRenderedChecked(result, frameSupplier()) {
-                        SmoothEntrySafety.isSafe(it, ownedFonts, SPACE_KEY)
+                        SmoothEntrySafety.isSafe(it, fonts, SPACE_KEY)
                     }) container.build() else null
                 }
             }
@@ -298,9 +316,11 @@ class PopupLayout(
                 if (shared == null) legacy else legacy.withSharedText(shared)
             }
             FontSubsetRegistry.track(file, keys, textLayout)
-            if (smoothProfile != null) keys.forEach {
-                ownedFonts.add(it.key)
-                ownedFonts.add(it.textKey)
+            ownedFonts?.let { fonts ->
+                keys.forEach {
+                    fonts.add(it.key)
+                    fonts.add(it.textKey)
+                }
             }
             TextRenderer(
                 textLayout,
