@@ -37,6 +37,17 @@ class LayoutComponentContainer(
         return this
     }
 
+    /** Validate smooth-only geometry/fonts before publishing an addressed layout. */
+    internal fun appendRenderedChecked(renderers: List<(Long) -> PixelComponent>, frame: Long,
+                                       check: (PixelComponent) -> Boolean): Boolean {
+        for (renderer in renderers) {
+            val component = renderer(frame)
+            if (!check(component)) return false
+            append(component)
+        }
+        return true
+    }
+
     fun build(): WidthComponent {
         return when (offset) {
             LayoutOffset.LEFT -> 0

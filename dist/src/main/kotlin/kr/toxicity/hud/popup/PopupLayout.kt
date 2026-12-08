@@ -1,6 +1,10 @@
 package kr.toxicity.hud.popup
 
 import com.google.gson.JsonArray
+import kr.toxicity.hud.animation.smooth.SmoothClockObserver
+import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
+import kr.toxicity.hud.animation.smooth.SmoothEntryState
+import kr.toxicity.hud.animation.smooth.SmoothEntrySafety
 import kr.toxicity.hud.api.component.PixelComponent
 import kr.toxicity.hud.api.component.WidthComponent
 import kr.toxicity.hud.api.player.HudPlayer
@@ -43,6 +47,7 @@ class PopupLayout(
     private val file: List<String>
 ) {
     private var textIndex = 0
+    private val entryProfile = SmoothEntryRendering.register(parent, layout, globalIndex)
 
     private val groups = parent.move.locations.map { location ->
         PopupLayoutGroup(location, json)
@@ -50,8 +55,10 @@ class PopupLayout(
 
     fun getComponent(reason: UpdateEvent, frameSupplier: (HudPlayer) -> Long = { it.tick }): (HudPlayer, Int) -> Runner<WidthComponent> {
         val build = layout.conditions build reason
+        // getComponent is called once per popup instance; all stack slots share this state.
+        val entry = entryProfile?.let { SmoothEntryState(it.duration, it.delay) }
         val map = groups.map {
-            it.getComponent(reason, frameSupplier).let { componentBuilder ->
+            it.getComponent(reason, frameSupplier, entry).let { componentBuilder ->
                 { player: HudPlayer ->
                     if (build(player)) componentBuilder(player) else Runner {
                         EMPTY_WIDTH_COMPONENT
@@ -68,7 +75,10 @@ class PopupLayout(
         private val elements = layout.animation.location.map { location ->
             PopupElement(pair, array, location)
         }
-        fun getComponent(reason: UpdateEvent, frameSupplier: (HudPlayer) -> Long): (HudPlayer) -> Runner<WidthComponent> {
+        private val smooth = entryProfile?.let { PopupElement(pair, array, PixelLocation.zero, it) }
+
+        fun getComponent(reason: UpdateEvent, frameSupplier: (HudPlayer) -> Long,
+                         entry: SmoothEntryState?): (HudPlayer) -> Runner<WidthComponent> {
             return { p ->
                 val frame = {
                     frameSupplier(p)
@@ -76,13 +86,32 @@ class PopupLayout(
                 val m = elements.map {
                     it.getComponent(reason, frame)(p)
                 }
+                val animated = smooth?.getSmoothComponent(reason, frame)?.invoke(p)
+                val clock = { SmoothClockObserver.read(p) }
                 Runner {
-                    layout.animation.type.choose(m, frame())()
+                    val current = frame()
+                    if (entry == null || animated == null) {
+                        layout.animation.type.choose(m, current)()
+                    } else {
+                        when (val stamp = entry.select(current, clock)) {
+                            SmoothEntryState.LEGACY -> layout.animation.type.choose(m, current)()
+                            SmoothEntryState.FINISHED -> m.last()()
+                            else -> {
+                                val component = animated()
+                                if (component == null) {
+                                    entry.fallback()
+                                    layout.animation.type.choose(m, current)()
+                                } else checkNotNull(entryProfile).markers.wrap(component, stamp)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    private inner class PopupElement(pair: LocationGroup, val array: JsonArray, location: PixelLocation) {
+    private inner class PopupElement(pair: LocationGroup, val array: JsonArray, location: PixelLocation,
+                                     private val smoothProfile: SmoothEntryRendering.Profile? = null) {
+        private val ownedFonts = hashSetOf(parent.imageKey)
         private val elementGui = pair.gui + parent.gui + globalLocation
         private val elementPixel = globalPixel + location
 
@@ -103,6 +132,20 @@ class PopupLayout(
             }
         }
 
+        fun getSmoothComponent(reason: UpdateEvent, frameSupplier: () -> Long): (HudPlayer) -> Runner<WidthComponent?> {
+            check(smoothProfile != null)
+            val providers = renderers.map { it.render(reason) }
+            return { player ->
+                val result = providers.map { it(player) }
+                Runner {
+                    val container = LayoutComponentContainer(layout.offset, layout.align, max)
+                    if (container.appendRenderedChecked(result, frameSupplier()) {
+                        SmoothEntrySafety.isSafe(it, ownedFonts, SPACE_KEY)
+                    }) container.build() else null
+                }
+            }
+        }
+
         val image = layout.image.map { target ->
             val pixel = elementPixel + pair.pixel + target.location
             val imageShader = HudShader(
@@ -111,7 +154,8 @@ class PopupLayout(
                 target.layer,
                 target.outline,
                 pixel.opacity,
-                target.property
+                target.property,
+                smoothProfile?.id ?: 0
             )
             val negativeSpace = parent.getOrCreateSpace(-1)
 
@@ -174,7 +218,8 @@ class PopupLayout(
                 textLayout.layer,
                 textLayout.outline,
                 pixel.opacity,
-                textLayout.property
+                textLayout.property,
+                smoothProfile?.id ?: 0
             )
             val scaledImageMap = textLayout.imageCharMap.intEntries.associate { (k, v) ->
                 k to v * textLayout.scale * textLayout.emoji.scale
@@ -182,7 +227,11 @@ class PopupLayout(
             val index = ++textIndex
             val keys = (0..<textLayout.line).map { lineIndex ->
                 val yAxis = pixel.y + lineIndex * textLayout.lineWidth
-                val shared = SharedTextRendering.tryCreate(textLayout, textShader, yAxis, pixel.x, scaledImageMap, file)
+                // The two addressing protocols must never be nested. Legacy frames
+                // still benefit from Shared Unicode, but the smooth-only variant has
+                // its own font and shader IDs.
+                val shared = if (smoothProfile == null)
+                    SharedTextRendering.tryCreate(textLayout, textShader, yAxis, pixel.x, scaledImageMap, file) else null
                 if (shared != null && textLayout.background.source == null) return@map shared
                 val identifier = textLayout.identifier(textShader, yAxis)
                 val legacy = text(if (shared == null) identifier else BackgroundOnlyIdentifier(identifier)) {
@@ -249,6 +298,10 @@ class PopupLayout(
                 if (shared == null) legacy else legacy.withSharedText(shared)
             }
             FontSubsetRegistry.track(file, keys, textLayout)
+            if (smoothProfile != null) keys.forEach {
+                ownedFonts.add(it.key)
+                ownedFonts.add(it.textKey)
+            }
             TextRenderer(
                 textLayout,
                 HudTextData(

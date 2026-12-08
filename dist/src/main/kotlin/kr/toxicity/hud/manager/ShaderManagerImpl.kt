@@ -1,6 +1,7 @@
 package kr.toxicity.hud.manager
 
 import kr.toxicity.hud.api.manager.ShaderManager
+import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
 import kr.toxicity.hud.api.manager.ShaderManager.*
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.configuration.PluginConfiguration
@@ -135,13 +136,15 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             compileShader(resource)
         }
         // Shared fonts require their matching vertex decoder; do not publish a partial pack.
-        if (ConfigManagerImpl.shareUnicodeGlyphs) result.getOrThrow()
+        if (ConfigManagerImpl.shareUnicodeGlyphs || SmoothEntryRendering.hasProfiles) result.getOrThrow()
         else result.handleFailure(info) { "Unable to load shader.yml" }
     }
 
     private fun compileShader(resource: GlobalResource) {
-        if (ConfigManagerImpl.shareUnicodeGlyphs) {
-            require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs for shared Unicode rendering." }
+        if (ConfigManagerImpl.shareUnicodeGlyphs || SmoothEntryRendering.hasProfiles) {
+            require(hudShaders.size < (1 shl HUD_MAX_BIT)) {
+                "Too many HUD shader IDs for shared Unicode/smooth rendering. Reduce the smooth popup allowlist."
+            }
         }
         compiledLayout = hudShaders.entries.foldIndexed(arrayListOf()) { index, arr, entry ->
             val shader = entry.key
@@ -149,6 +152,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             arr.add("case ${id}:")
             if (shader.property > 0) arr.add("    property = ${shader.property};")
             if (shader.opacity < 1.0) arr.add("    opacity = ${shader.opacity.toFloat()};")
+            if (shader.smoothEntry != 0) arr.add("    surfSmoothEntry(${shader.smoothEntry}, pos, opacity);")
             val static = shader.renderScale.scale.staticScale
             fun applyScale(offset: Int, scale: Double, pos: String) {
                 if (scale != 1.0 || static) {
@@ -168,6 +172,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             arr
         }
         SharedTextRendering.compile(resource)
+        SmoothEntryRendering.compile(resource)
         for (overlay in PackOverlay.entries) {
             loadShaders(overlay).forEach { (key, byte) ->
                 val path = resource.core + key
@@ -183,7 +188,8 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
     private fun loadShaders(overlay: PackOverlay): List<Pair<String, ByteArray>> {
         val shaders = ShaderType.entries.map {
             val lines = it.lines(overlay.overlayName)
-            it to if (it == ShaderType.TEXT_VERTEX) SharedTextRendering.patchVertex(lines) else lines
+            it to if (it == ShaderType.TEXT_VERTEX)
+                SmoothEntryRendering.patchVertex(SharedTextRendering.patchVertex(lines)) else lines
         }
         return shaders.map { (key, args) ->
             val tagSupplier = (tagSupplierMap[key] ?: EMPTY_SUPPLIER).get()

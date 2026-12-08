@@ -25,7 +25,7 @@ object SmoothClockObserver {
     @Synchronized
     internal fun configure(yaml: YamlObject) {
         settings = Settings(
-            yaml.getAsBoolean("observe-client-clock", false),
+            yaml.getAsBoolean("observe-client-clock", false) || SmoothEntryRendering.enabled,
             yaml.getAsBoolean("clock-diagnostics", false),
             settings.revision + 1
         )

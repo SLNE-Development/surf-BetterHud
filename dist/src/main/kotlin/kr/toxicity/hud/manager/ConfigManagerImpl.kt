@@ -2,6 +2,7 @@ package kr.toxicity.hud.manager
 
 import kr.toxicity.hud.api.manager.ConfigManager
 import kr.toxicity.hud.animation.smooth.SmoothClockObserver
+import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
 import kr.toxicity.hud.api.manager.ConfigManager.DebugLevel
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.api.version.MinecraftVersion
@@ -134,6 +135,7 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
     override fun preReload() {
         FontSubsetRegistry.reset()
         SmoothClockObserver.disable()
+        SmoothEntryRendering.reset()
         runCatching {
             File(DATA_FOLDER, "version.txt").bufferedWriter().use {
                 it.write(BOOTSTRAP.version())
@@ -240,7 +242,9 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             disableLegacyOffset = yaml.getAsBoolean("disable-legacy-offset", false)
             mergeWithExternalResources = yaml.getAsBoolean("merge-with-external-resources", true)
             FontSubsetRegistry.configure(yaml)
-            SmoothClockObserver.configure(PluginConfiguration.SMOOTH_ANIMATION.create())
+            val smooth = PluginConfiguration.SMOOTH_ANIMATION.create()
+            SmoothEntryRendering.configure(smooth, tickSpeed)
+            SmoothClockObserver.configure(smooth)
         }.handleFailure {
             "Unable to load config.yml"
         }

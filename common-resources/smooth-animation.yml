@@ -1,6 +1,13 @@
-# Experimental foundation on feat/smooth-animations.
-# This stage only observes the existing client time packets; it does not animate HUDs.
-# Enable on a test Paper/Folia server to validate the clock before enabling interpolation.
+# Experimental smooth popup entry animation. Regenerate the resource pack after
+# changing enabled, popups or the layout definitions. Generator/runtime must match.
+enabled: false
+# Explicit allowlist (exact names or * wildcards). Empty means no animation.
+popups: []
+# Client presentation delay in normal game ticks, to cover packet transit (0..5).
+presentation-delay-ticks: 1
+
+# Observe the existing time packets without activating the renderer.
+# The observer is also automatically enabled when smooth entries are enabled.
 observe-client-clock: false
 # Log transitions to ready/invalidated. Disable for normal play or load tests.
 clock-diagnostics: false

@@ -2,13 +2,14 @@ package kr.toxicity.hud.shader
 
 import kr.toxicity.hud.location.GuiLocation
 
-data class HudShader(
+data class HudShader @JvmOverloads constructor(
     val gui: GuiLocation,
     val renderScale: RenderScale,
     val layer: Int,
     val outline: Int,
     val opacity: Double,
     val property: Int,
+    internal val smoothEntry: Int = 0,
 ) : Comparable<HudShader> {
     companion object {
         private val comparator = Comparator.comparing { s: HudShader ->
@@ -23,6 +24,8 @@ data class HudShader(
             s.opacity
         }.thenComparing { s: HudShader ->
             s.property
+        }.thenComparingInt { s: HudShader ->
+            s.smoothEntry
         }
     }
 
@@ -36,7 +39,8 @@ data class HudShader(
         layer,
         0,
         opacity * otherOpacity,
-        property
+        property,
+        smoothEntry
     )
 
     fun toFancyHead() = HudShader(
