@@ -146,7 +146,19 @@ private val COMBINE = sequenceOf(
     it.toInt()
 }.toSet()
 
-fun Component.split(option: SplitOption, charWidth: (Pair<Style, Int>) -> Int?): List<WidthComponent> {
+internal const val MISSING_GLYPH_WIDTH = Int.MIN_VALUE
+
+internal fun interface GlyphWidthLookup {
+    fun width(style: Style, codepoint: Int): Int
+}
+
+// Preserve the existing entry point for callers using nullable boxed widths.
+fun Component.split(option: SplitOption, charWidth: (Pair<Style, Int>) -> Int?): List<WidthComponent> =
+    splitWithWidthLookup(option, GlyphWidthLookup { style, codepoint ->
+        charWidth(style to codepoint) ?: MISSING_GLYPH_WIDTH
+    })
+
+internal fun Component.splitWithWidthLookup(option: SplitOption, charWidth: GlyphWidthLookup): List<WidthComponent> {
     var i = 0
     val list = ArrayList<WidthComponent>()
     val topBuilder = SplitBuilder {
@@ -181,12 +193,18 @@ fun Component.split(option: SplitOption, charWidth: (Pair<Style, Int>) -> Int?):
                 subBuilder.append(component)
                 sb.setLength(0)
             }
-            for (codepoint in content().codePoints()) {
+            val content = content()
+            var offset = 0
+            while (offset < content.length) {
+                val codepoint = content.codePointAt(offset)
+                offset += Character.charCount(codepoint)
                 if ('\n'.code == codepoint) {
                     end()
                     continue
                 }
-                val length = (if (codepoint == ' '.code) 4 else charWidth(style to codepoint) ?: continue) + add + if (shouldApplySpace) option.space + add else 0
+                val glyphWidth = if (codepoint == ' '.code) 4 else charWidth.width(style, codepoint)
+                if (glyphWidth == MISSING_GLYPH_WIDTH) continue
+                val length = glyphWidth + add + if (shouldApplySpace) option.space + add else 0
                 val shouldCombine = COMBINE.contains(Character.getType(codepoint))
                 if (shouldCombine) {
                     add((-length).toSpaceComponent().finalizeFont().component)

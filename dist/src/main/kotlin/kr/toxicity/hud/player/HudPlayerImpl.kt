@@ -10,6 +10,7 @@ import kr.toxicity.hud.api.player.HudPlayerHead
 import kr.toxicity.hud.api.player.PointedLocation
 import kr.toxicity.hud.api.popup.PopupIteratorGroup
 import kr.toxicity.hud.api.popup.PopupUpdater
+import kr.toxicity.hud.component.WidthComponentAccumulator
 import kr.toxicity.hud.manager.*
 import kr.toxicity.hud.util.*
 import net.kyori.adventure.bossbar.BossBar
@@ -151,12 +152,13 @@ abstract class HudPlayerImpl : HudPlayer {
             additional?.let {
                 compList += (-it.width / 2).toSpaceComponent() + it
             }
-            var comp = NEGATIVE_ONE_SPACE_COMPONENT
-            compList.forEach {
-                comp += it
-                comp += (-it.width).toSpaceComponent()
+            val accumulator = WidthComponentAccumulator(NEGATIVE_ONE_SPACE_COMPONENT)
+            for (component in compList) {
+                accumulator.append(component)
+                accumulator.appendSpace(-component.width)
             }
-            last = comp.finalizeFont()
+            val comp = accumulator.build().finalizeFont()
+            last = comp
 
             sendBossBar(revision, comp.component.build().compact())
         } else sendBossBar(revision, EMPTY_COMPONENT)

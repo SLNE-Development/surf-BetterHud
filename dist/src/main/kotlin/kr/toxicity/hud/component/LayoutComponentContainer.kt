@@ -30,6 +30,13 @@ class LayoutComponentContainer(
         return this
     }
 
+    internal fun appendRendered(renderers: List<(Long) -> PixelComponent>, frame: Long): LayoutComponentContainer {
+        for (renderer in renderers) {
+            append(renderer(frame))
+        }
+        return this
+    }
+
     fun build(): WidthComponent {
         return when (offset) {
             LayoutOffset.LEFT -> 0

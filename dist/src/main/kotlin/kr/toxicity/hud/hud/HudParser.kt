@@ -48,9 +48,7 @@ class HudParser(
             if (conditions(player)) {
                 val f = player.tick
                 LayoutComponentContainer(layout.offset, layout.align, max)
-                    .append(renderer.map {
-                        it(f)
-                    })
+                    .appendRendered(renderer, f)
                     .build()
             } else EMPTY_WIDTH_COMPONENT
         }

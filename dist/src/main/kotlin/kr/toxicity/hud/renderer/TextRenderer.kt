@@ -15,7 +15,6 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextReplacementConfig
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.ShadowColor
-import net.kyori.adventure.text.format.Style
 import net.kyori.adventure.text.minimessage.Context
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
@@ -45,19 +44,16 @@ class TextRenderer(
 
     private val parsedPatter = PlaceholderManagerImpl.parse(pattern, this)
 
-    private val widthViewer = ValueViewer<Pair<Style, Int>, Int>()
-        .addFunction(
-            { (style, codepoint) ->
-                when (style.font()) {
-                    SPACE_KEY -> codepoint - CENTER_SPACE_CODEPOINT
-                    null -> when (codepoint) {
-                        TEXT_SPACE_KEY_CODEPOINT -> space
-                        else -> data.codepoint[codepoint] + 1
-                    }
-                    else -> null
-                }
+    private val widthLookup = GlyphWidthLookup { style, codepoint ->
+        when (style.font()) {
+            SPACE_KEY -> codepoint - CENTER_SPACE_CODEPOINT
+            null -> when (codepoint) {
+                TEXT_SPACE_KEY_CODEPOINT -> space
+                else -> data.codepoint[codepoint] + 1
             }
-        )
+            else -> MISSING_GLYPH_WIDTH
+        }
+    }
 
     private val splitOption = SplitOption(
         data.splitWidth,
@@ -87,7 +83,7 @@ class TextRenderer(
 
             val compList = buildPattern(targetHudPlayer)
                 .parseToComponent()
-                .split(splitOption, widthViewer)
+                .splitWithWidthLookup(splitOption, widthLookup)
             var max = 0
             compList.forEachIndexed { index, comp ->
                 if (data.font.lastIndex < index) return@forEachIndexed
@@ -173,25 +169,27 @@ class TextRenderer(
         }
         .build()
 
-    private fun String.parseToComponent(): Component {
-        var targetString = (if (useLegacyFormat) legacySerializer(this) else Component.text(this))
-            .replaceText(TextReplacementConfig.builder()
-                .match(allPattern)
-                .replacement { r, _ ->
-                    miniMessage.deserialize(r.group())
-                }
-                .build())
-        if (!disableNumberFormat) {
-            targetString = targetString.replaceText(TextReplacementConfig.builder()
-                .match(decimalPattern)
-                .replacement { r, _ ->
-                    val g = r.group()
-                    Component.text(runCatching {
-                        numberFormat.format(numberEquation evaluate g.toDouble())
-                    }.getOrDefault(g))
-                }
-                .build())
+    private val miniMessageReplacement = TextReplacementConfig.builder()
+        .match(allPattern)
+        .replacement { match, _ -> miniMessage.deserialize(match.group()) }
+        .build()
+
+    private val numberReplacement = if (disableNumberFormat) null else TextReplacementConfig.builder()
+        .match(decimalPattern)
+        .replacement { match, _ ->
+            val value = match.group()
+            Component.text(runCatching {
+                val evaluated = numberEquation evaluate value.toDouble()
+                // DecimalFormat is shared by layouts and is not thread-safe.
+                val format = numberFormat
+                synchronized(format) { format.format(evaluated) }
+            }.getOrDefault(value))
         }
-        return targetString
+        .build()
+
+    private fun String.parseToComponent(): Component {
+        val parsed = (if (useLegacyFormat) legacySerializer(this) else Component.text(this))
+            .replaceText(miniMessageReplacement)
+        return numberReplacement?.let { parsed.replaceText(it) } ?: parsed
     }
 }

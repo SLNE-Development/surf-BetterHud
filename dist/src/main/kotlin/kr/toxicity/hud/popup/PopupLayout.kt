@@ -94,9 +94,7 @@ class PopupLayout(
                 Runner {
                     val frame = frameSupplier()
                     LayoutComponentContainer(layout.offset, layout.align, max)
-                        .append(result.map {
-                            it(frame)
-                        })
+                        .appendRendered(result, frame)
                         .build()
                 }
             }
