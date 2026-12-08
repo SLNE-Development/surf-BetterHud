@@ -10,6 +10,7 @@ import java.math.BigDecimal
 import java.nio.file.Files
 import java.text.DecimalFormat
 import java.util.*
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class PackType {
     FOLDER {
@@ -34,12 +35,15 @@ enum class PackType {
                     parentFile.mkdirs()
                 }
             }
+            val completed = AtomicInteger()
             byteMap.entries.forEachAsync { (path, bytes) ->
                 val target = path.toFile()
                 if (!PackFileContent.matches(target.toPath(), bytes)) {
                     target.outputStream().buffered().use { it.write(bytes) }
                 }
+                completed.incrementAndGet()
             }
+            check(completed.get() == byteMap.size) { "Resource pack folder write did not complete." }
             if (ConfigManagerImpl.clearBuildFolder) pathMap.entries
                 .asSequence()
                 .filter { (key, _) ->  !key.startsWith("assets/${ConfigManagerImpl.namespace}") }

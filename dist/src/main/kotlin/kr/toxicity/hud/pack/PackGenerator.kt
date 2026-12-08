@@ -17,7 +17,7 @@ object PackGenerator {
 
     fun generate(info: ReloadInfo): Map<String, ByteArray> {
         val sender = info.sender
-        val resourcePack = runCatching {
+        return try {
             var meta = PackMeta.default
             ConfigManagerImpl.mergeOtherFolders.forEach {
                 val mergeTarget = DATA_FOLDER.parentFile.subFolder(it)
@@ -65,16 +65,17 @@ object PackGenerator {
                         }
                 }
             }
-        }.getOrElse {
-            it.handle(sender, "Unable to make a resource pack.")
-            emptyMap()
+        } finally {
+            clearTasks()
         }
+    }
+
+    internal fun clearTasks() {
         synchronized(tasks) {
             tasks.clear()
             fontPages.clear()
             fontDefinitions.clear()
         }
-        return resourcePack
     }
 
     private fun mergeFolder(mergeTarget: File, metaBlock: (PackMeta) -> Unit) {

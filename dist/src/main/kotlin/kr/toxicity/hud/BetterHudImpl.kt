@@ -97,52 +97,47 @@ class BetterHudImpl(val bootstrap: BetterHudBootstrap) : BetterHud {
 
     override fun reload(info: ReloadInfo): ReloadState {
         if (!onReload.compareAndSet(false, true)) return ReloadState.ON_RELOAD
-        val time = System.currentTimeMillis()
-        reloadStartTask.forEach {
-            it()
-        }
-        val result = runCatching {
-            managers.forEach {
-                it.preReload()
-            }
-            val resource = GlobalResource(info)
-            DATA_FOLDER.subFolder("packs").forEach { pack ->
-                if (!pack.isDirectory || pack.name.startsWith('-')) return@forEach
-                managers.filter {
-                    it.supportExternalPacks
-                }.forEach {
-                    debug(ConfigManager.DebugLevel.MANAGER, "Reloading ${it.managerName} in ${pack.name}...")
-                    it.reload(pack, info, resource)
+        try {
+            val time = System.currentTimeMillis()
+            val result = runCatching {
+                reloadStartTask.forEach { it() }
+                managers.forEach { it.preReload() }
+                val resource = GlobalResource(info)
+                DATA_FOLDER.subFolder("packs").forEach { pack ->
+                    if (!pack.isDirectory || pack.name.startsWith('-')) return@forEach
+                    managers.filter { it.supportExternalPacks }.forEach {
+                        debug(ConfigManager.DebugLevel.MANAGER, "Reloading ${it.managerName} in ${pack.name}...")
+                        it.reload(pack, info, resource)
+                    }
                 }
-            }
-            managers.forEach {
-                debug(ConfigManager.DebugLevel.MANAGER, "Reloading ${it.managerName}...")
-                it.reload(DATA_FOLDER, info, resource)
-            }
-            managers.forEach {
-                it.postReload()
-            }
-            PackGenerator.generate(info).run {
+                managers.forEach {
+                    debug(ConfigManager.DebugLevel.MANAGER, "Reloading ${it.managerName}...")
+                    it.reload(DATA_FOLDER, info, resource)
+                }
+                managers.forEach { it.postReload() }
+                val pack = PackGenerator.generate(info)
                 Success(
-                    this,
-                    runCatching {
-                        ConfigManagerImpl.packType.generate(this)
-                    }.getOrElse {
-                        it.handle("Unable to pack file.")
-                        null
-                    },
+                    pack,
+                    ConfigManagerImpl.packType.generate(pack),
                     System.currentTimeMillis() - time
                 )
+            }.getOrElse {
+                it.handle(info.sender, "Unable to reload.")
+                Failure(it)
             }
-        }.getOrElse {
-            it.handle(info.sender, "Unable to reload.")
-            Failure(it)
+            // One integration callback must not prevent other callbacks or strand the reload gate.
+            reloadEndTask.forEach { callback ->
+                runCatching { callback(result) }.handleFailure(info) { "Reload end callback failed." }
+            }
+            return result
+        } finally {
+            // Also discard partially registered tasks when a manager fails before generation.
+            try {
+                PackGenerator.clearTasks()
+            } finally {
+                onReload.set(false)
+            }
         }
-        reloadEndTask.forEach {
-            it(result)
-        }
-        onReload.set(false)
-        return result
     }
 
     override fun bootstrap(): BetterHudBootstrap = bootstrap
