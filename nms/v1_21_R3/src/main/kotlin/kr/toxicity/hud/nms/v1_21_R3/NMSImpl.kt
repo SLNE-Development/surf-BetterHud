@@ -302,7 +302,7 @@ class NMSImpl : NMS {
             ))
             fun changeName(targetBuf: HudByteBuf = buf) {
                 runCatching {
-                    val hud = BetterHudAPI.inst().playerManager.getHudPlayer(player.uniqueId) ?: return
+                    val hud = BetterHudAPI.inst().playerManager.getHudPlayer(player.uniqueId)?.takeIf { it === owner } ?: return
                     val comp = toAdventure(targetBuf.readComponentTrusted())
                     val key = BetterHudAPI.inst().defaultKey
                     fun applyFont(component: Component): Component {
@@ -372,7 +372,7 @@ class NMSImpl : NMS {
                     listener.send(ClientboundBossEventPacket.createUpdateStylePacket(restored))
                     listener.send(ClientboundBossEventPacket.createUpdatePropertiesPacket(restored))
                     // Invalidate the HUD's send cache after restoring the native title.
-                    BetterHudAPI.inst().playerManager.getHudPlayer(player.uniqueId)?.additionalComponent = null
+                    BetterHudAPI.inst().playerManager.getHudPlayer(player.uniqueId)?.takeIf { it === owner }?.additionalComponent = null
                 }
                 return result
             }

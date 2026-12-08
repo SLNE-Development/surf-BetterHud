@@ -149,7 +149,7 @@ class FabricVolatileCode : VolatileCodeHandler {
             ))
             fun changeName(targetBuf: HudByteBuf = buf) {
                 runCatching {
-                    val hud = BetterHudAPI.inst().playerManager.getHudPlayer(player.uuid) ?: return
+                    val hud = BetterHudAPI.inst().playerManager.getHudPlayer(player.uuid)?.takeIf { it === owner } ?: return
                     val comp = targetBuf.readComponentTrusted().toAdventure()
                     val key = BetterHudAPI.inst().defaultKey
                     fun applyFont(component: Component): Component {
@@ -218,7 +218,7 @@ class FabricVolatileCode : VolatileCodeHandler {
                     listener.send(ClientboundBossEventPacket.createUpdateStylePacket(restored))
                     listener.send(ClientboundBossEventPacket.createUpdatePropertiesPacket(restored))
                     // Invalidate the HUD's send cache after restoring the native title.
-                    BetterHudAPI.inst().playerManager.getHudPlayer(player.uuid)?.additionalComponent = null
+                    BetterHudAPI.inst().playerManager.getHudPlayer(player.uuid)?.takeIf { it === owner }?.additionalComponent = null
                 }
                 return result
             }

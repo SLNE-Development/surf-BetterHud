@@ -112,7 +112,7 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
             fun sendProperties(getBuf: HudBossBar = getBuf(), targetBuf: HudBossBar = bossBar) = listener.write(getBuf.createUpdatePropertiesPacket(targetBuf.bossBar.flags()))
             fun changeName(targetBuf: HudBossBar = bossBar) {
                 runCatching {
-                    val hud = BetterHudAPI.inst().getPlayerManager().getHudPlayer(player.uniqueId) ?: return
+                    val hud = BetterHudAPI.inst().getPlayerManager().getHudPlayer(player.uniqueId)?.takeIf { it === owner } ?: return
                     val comp = targetBuf.bossBar.name()
                     val key = BetterHudAPI.inst().defaultKey
                     fun applyFont(component: Component): Component {
@@ -179,7 +179,7 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
                     listener.write(restored.createUpdateStylePacket())
                     listener.write(restored.createUpdatePropertiesPacket())
                     // Invalidate the HUD's send cache after restoring the native title.
-                    BetterHudAPI.inst().getPlayerManager().getHudPlayer(player.uniqueId)?.additionalComponent = null
+                    BetterHudAPI.inst().getPlayerManager().getHudPlayer(player.uniqueId)?.takeIf { it === owner }?.additionalComponent = null
                 }
                 return result
             }
