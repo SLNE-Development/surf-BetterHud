@@ -51,6 +51,10 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
         private set
     var enableProtection = true
         private set
+    internal var deduplicateFontTextures = false
+        private set
+    internal var deduplicateFontProviders = false
+        private set
     var forceUpdate = false
         private set
 
@@ -171,6 +175,8 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             }
             versionCheck = yaml.getAsBoolean("version-check", false)
             enableProtection = yaml.getAsBoolean("enable-protection", false)
+            deduplicateFontTextures = yaml.getAsBoolean("deduplicate-font-textures", false)
+            deduplicateFontProviders = yaml.getAsBoolean("deduplicate-font-providers", false)
             mergeBossBar = yaml.getAsBoolean("merge-boss-bar", true)
             enableSelfHost = yaml.getAsBoolean("enable-self-host", false)
             mergeOtherFolders = yaml["merge-other-folders"]?.asArray()?.map {

@@ -2,6 +2,7 @@ package kr.toxicity.hud.pack
 
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.manager.ConfigManagerImpl
+import kr.toxicity.hud.pack.optimization.FontResourcePool
 import kr.toxicity.hud.util.*
 import kr.toxicity.hud.util.forEach
 import java.io.File
@@ -11,6 +12,8 @@ import java.util.zip.ZipInputStream
 
 object PackGenerator {
     private val tasks = TreeMap<String, PackFile>()
+    private val fontPages = HashSet<String>()
+    private val fontDefinitions = HashSet<String>()
 
     fun generate(info: ReloadInfo): Map<String, ByteArray> {
         val sender = info.sender
@@ -46,12 +49,30 @@ object PackGenerator {
                         put(it.path, get)
                     }
                 }
+                val settings = ConfigManagerImpl
+                if (settings.deduplicateFontTextures || settings.deduplicateFontProviders) {
+                    // Work on a shallow copy. A failed optimization must not damage the original pack.
+                    runCatching {
+                        TreeMap(this).apply {
+                            FontResourcePool.optimize(this, fontPages, fontDefinitions,
+                                settings.deduplicateFontTextures, settings.deduplicateFontProviders)
+                        }
+                    }.handleFailure(sender) { "Unable to optimize fonts; retaining original resources." }
+                        .onSuccess { optimized ->
+                            clear()
+                            putAll(optimized)
+                        }
+                }
             }
         }.getOrElse {
             it.handle(sender, "Unable to make a resource pack.")
             emptyMap()
         }
-        tasks.clear()
+        synchronized(tasks) {
+            tasks.clear()
+            fontPages.clear()
+            fontDefinitions.clear()
+        }
         return resourcePack
     }
 
@@ -103,10 +124,19 @@ object PackGenerator {
         }
     }
 
-    fun addTask(dir: Iterable<String>, byteArray: () -> ByteArray) {
+    fun addTask(dir: Iterable<String>, byteArray: () -> ByteArray) = register(dir, null, byteArray)
+
+    internal fun addFontPage(dir: Iterable<String>, byteArray: () -> ByteArray) =
+        register(dir, fontPages, byteArray)
+
+    internal fun addFontDefinition(dir: Iterable<String>, byteArray: () -> ByteArray) =
+        register(dir, fontDefinitions, byteArray)
+
+    private fun register(dir: Iterable<String>, kind: MutableSet<String>?, byteArray: () -> ByteArray) {
         val str = dir.joinToString("/")
         synchronized(tasks) {
             tasks.computeIfAbsent(str) {
+                kind?.add(str)
                 PackFile(str, byteArray)
             }
         }

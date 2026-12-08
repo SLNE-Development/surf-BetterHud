@@ -273,7 +273,7 @@ object TextManagerImpl : BetterHudManager, TextManager {
                 "chars" to it.chars
             )
         }
-        PackGenerator.addTask(resource.font + "${ConfigManagerImpl.key.defaultKey.value()}.json") {
+        PackGenerator.addFontDefinition(resource.font + "${ConfigManagerImpl.key.defaultKey.value()}.json") {
             jsonObjectOf("providers" to defaultArray).toByteArray()
         }
 
@@ -653,7 +653,7 @@ object TextManagerImpl : BetterHudManager, TextManager {
                                 pair.codepoint.parseChar()
                             })
                         }
-                        PackGenerator.addTask(imageSaveFolder + name) {
+                        PackGenerator.addFontPage(imageSaveFolder + name) {
                             BufferedImage(w * list.size.coerceAtMost(CHAR_LENGTH), h * (((list.size - 1) / CHAR_LENGTH) + 1), BufferedImage.TYPE_INT_ARGB).apply {
                                 createGraphics().run {
                                     composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER)

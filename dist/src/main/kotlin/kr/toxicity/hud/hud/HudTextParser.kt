@@ -73,7 +73,7 @@ class HudTextParser(
                         )
                     }
                 }
-                PackGenerator.addTask(resource.font + "$textEncoded.json") {
+                PackGenerator.addFontDefinition(resource.font + "$textEncoded.json") {
                     jsonObjectOf("providers" to array).toByteArray()
                 }
                 BackgroundKey(

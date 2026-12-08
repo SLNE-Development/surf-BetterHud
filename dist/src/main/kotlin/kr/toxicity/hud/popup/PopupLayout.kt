@@ -205,7 +205,7 @@ class PopupLayout(
                             )
                         }
                     }
-                    PackGenerator.addTask(file + "$textEncoded.json") {
+                    PackGenerator.addFontDefinition(file + "$textEncoded.json") {
                         jsonObjectOf("providers" to array).toByteArray()
                     }
                     BackgroundKey(
