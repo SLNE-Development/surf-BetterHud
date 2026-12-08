@@ -13,6 +13,7 @@ import kr.toxicity.hud.api.popup.PopupUpdater
 import kr.toxicity.hud.manager.*
 import kr.toxicity.hud.util.*
 import net.kyori.adventure.bossbar.BossBar
+import net.kyori.adventure.text.Component
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.forEach
 
@@ -37,6 +38,7 @@ abstract class HudPlayerImpl : HudPlayer {
         it.name
     })
 
+    private val bossBarUpdates = BossBarUpdateCache<Component, BossBar.Color>()
     private val updateCoalescer = UpdateCoalescer(::updateNow)
 
     private val task = HudPlayerTask {
@@ -61,12 +63,14 @@ abstract class HudPlayerImpl : HudPlayer {
             type.defaultObjects().forEach { it.add(this) }
         }
         VOLATILE_CODE.inject(this, ShaderManagerImpl.barColor)
+        bossBarUpdates.invalidate()
     }
 
     final override fun getHudComponent(): WidthComponent = last
     final override fun getAdditionalComponent(): WidthComponent? = additionalComp
     final override fun setAdditionalComponent(component: WidthComponent?) {
         additionalComp = component
+        bossBarUpdates.invalidate()
     }
 
     final override fun getHudObjects(): MutableMap<HudObject.Identifier, HudComponentSupplier<*>> = componentMap
@@ -141,6 +145,7 @@ abstract class HudPlayerImpl : HudPlayer {
             }
         }
         if (updateCoalescer.isClosed) return
+        val revision = bossBarUpdates.revision()
         val additional = additionalComp
         if (compList.isNotEmpty() || additional != null) {
             additional?.let {
@@ -153,8 +158,15 @@ abstract class HudPlayerImpl : HudPlayer {
             }
             last = comp.finalizeFont()
 
-            VOLATILE_CODE.showBossBar(this, color ?: ShaderManagerImpl.barColor, comp.component.build().compact())
-        } else VOLATILE_CODE.showBossBar(this, color ?: ShaderManagerImpl.barColor, EMPTY_COMPONENT)
+            sendBossBar(revision, comp.component.build().compact())
+        } else sendBossBar(revision, EMPTY_COMPONENT)
+    }
+
+    private fun sendBossBar(revision: Long, component: Component) {
+        val targetColor = color ?: ShaderManagerImpl.barColor
+        if (bossBarUpdates.isUnchanged(revision, component, targetColor)) return
+        VOLATILE_CODE.showBossBar(this, targetColor, component)
+        bossBarUpdates.recordSent(revision, component, targetColor)
     }
 
     override fun reload() {
@@ -174,6 +186,7 @@ abstract class HudPlayerImpl : HudPlayer {
         hudNames.toNonDefaultHud().forEach { it.add(this) }
         popupNames.toNonDefaultPopup().forEach { it.add(this) }
         compassNames.toNonDefaultCompass().forEach { it.add(this) }
+        bossBarUpdates.invalidate()
     }
 
     final override fun cancel() {

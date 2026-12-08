@@ -71,6 +71,7 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
             listener.write(createAddPacket())
         }
 
+        @Volatile
         private var last: HudBossBar = uuidHud
         private var onUse = uuidHud
 
@@ -83,8 +84,9 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
 
         fun update(color: BossBar.Color, component: Component) {
             val bossBar = HudBossBar(uuid, color, listener.protocolVersion)
+            val packet = bossBar.createUpdateNamePacket(component)
             last = bossBar
-            listener.write(bossBar.createUpdateNamePacket(component))
+            listener.write(packet)
         }
 
         private fun writeBossBar(ctx: ChannelHandlerContext?, buf: BossBarPacket, promise: ChannelPromise?) {
@@ -168,11 +170,13 @@ class VelocityVolatileCodeHandler : VolatileCodeHandler {
                     onUse = target
                 } ?: run {
                     onUse = uuidHud
+                    val restored = last
+                    listener.write(restored.createUpdateNamePacket())
+                    listener.write(restored.createProgressPacket())
+                    listener.write(restored.createUpdateStylePacket())
+                    listener.write(restored.createUpdatePropertiesPacket())
+                    // Invalidate the HUD's send cache after restoring the native title.
                     BetterHudAPI.inst().getPlayerManager().getHudPlayer(player.uniqueId)?.additionalComponent = null
-                    listener.write(last.createUpdateNamePacket())
-                    listener.write(last.createProgressPacket())
-                    listener.write(last.createUpdateStylePacket())
-                    listener.write(last.createUpdatePropertiesPacket())
                 }
                 return result
             }

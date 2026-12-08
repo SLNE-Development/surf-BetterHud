@@ -267,6 +267,7 @@ class NMSImpl : NMS {
             listener.send(ClientboundBossEventPacket.createAddPacket(HudBossBar(this, component, color)))
         }
 
+        @Volatile
         private var last: HudBossBar = HudBossBar(uuid, Component.empty(), color)
         private var onUse = uuid to HudByteBuf(Unpooled.buffer())
 
@@ -378,11 +379,13 @@ class NMSImpl : NMS {
                     onUse = target
                 } ?: run {
                     onUse = uuid to HudByteBuf(buf.unwrap())
+                    val restored = last
+                    listener.send(ClientboundBossEventPacket.createUpdateNamePacket(restored))
+                    listener.send(ClientboundBossEventPacket.createUpdateProgressPacket(restored))
+                    listener.send(ClientboundBossEventPacket.createUpdateStylePacket(restored))
+                    listener.send(ClientboundBossEventPacket.createUpdatePropertiesPacket(restored))
+                    // Invalidate the HUD's send cache after restoring the native title.
                     BetterHudAPI.inst().playerManager.getHudPlayer(player.uniqueId)?.additionalComponent = null
-                    listener.send(ClientboundBossEventPacket.createUpdateNamePacket(last))
-                    listener.send(ClientboundBossEventPacket.createUpdateProgressPacket(last))
-                    listener.send(ClientboundBossEventPacket.createUpdateStylePacket(last))
-                    listener.send(ClientboundBossEventPacket.createUpdatePropertiesPacket(last))
                 }
                 return result
             }
