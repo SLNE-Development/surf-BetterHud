@@ -1,0 +1,27 @@
+# Smooth animations — design and staged implementation
+
+Base: the tested 2.2.0-surf.5 branch. Reference: [BetterHud-FOTIA](https://github.com/Ti-Avanti/BetterHud-FOTIA). No public BetterHud API change, no merge into surf, and no release from this branch without approval.
+
+## Analysis
+
+FOTIA captures player world time using a synchronous Bukkit repeating task and disables that task and smooth animations on Folia. Its shader uses GameTime, modulo periods 240/400, packed shadow-color payloads, a color palette and a horizontal marker to distinguish normal text from animation metadata. Its profiles are restricted to local, left-aligned/unscaled popups and have ordinary frame-based fallbacks. Progress is a special shader path with full-width image clipping. See the upstream SmoothMotionState, SmoothProgressState, SmoothComponentCodec, SmoothAnimationShader and BukkitShaderClock.
+
+Folia's global game time and region-local tick counters are different ([Folia overview](https://docs.papermc.io/folia/reference/overview/)). A classic Bukkit main-thread timer is not an appropriate solution, and accessing player/world state on the asynchronous HUD update worker is not a substitute.
+
+## Clock and protocol
+
+Observe the existing outbound ClientboundSetTimePacket in the connection's BetterHud Netty handler. The real packet's gameTime (not daylight time) is the relevant clock. Capture with monotonic nanoTime and estimate elapsed normal 20 TPS ticks. This is an estimate, not a read of the client clock; network jitter and client stalls require actual client tests. Do not send time packets or change world time. No additional repeating task, map of online players, or asynchronous Bukkit access.
+
+One clock per HudPlayer; immutable volatile snapshots and short serialized writes on rare packet observations. Reject stale clocks, freeze/changed tick rate, discontinuities, old reload revisions. Invalidate on login/respawn/configuration transitions, and on disconnect through session ownership. A fresh clock needs two consistent samples. Unsupported platforms and uncertain clocks use legacy rendering. Sample ages and tolerances are deliberately conservative.
+
+Shader protocol periods must divide the vanilla 24000-tick world-time cycle. Always replace a completed cyclic animation stamp with a distinct settled sentinel on the existing HUD update path; otherwise an old packet could replay after wraparound. Account for small presentation delays. Avoid using player.tick or the number of renderer invocations as a time source.
+
+## Stages
+
+1. Clock + timestamp foundation and regression tests; wire to existing packet handlers and expose opt-in diagnostics on the test branch. Verify that gameTime agrees with the client, including normal ticks, low TPS, reconnect, world change, and freezing. No new public API.
+2. Opt-in popup entry only: reuse the existing discrete frames as fallback and register a continuous curve for eligible layouts. Start with local PLAY_ONCE, left/left alignment, no outline/properties or scaling, bounded geometry. Carry an immutable timestamp per popup instance; preserve stable payloads between state changes and send a settled payload once through existing packet suppression/coalescing. Do not override lifetimes or event logic.
+3. Stack position interpolation: retarget from the current interpolated position, including rapid reorders; use the actual render slot/priority. Keep the existing collection locks and popup lifecycle.
+4. Progress: only eligible single left-to-right listener images; one state per player/popup renderer (not a shared renderer-wide mutable state), clamp to listener values, preserve true 0 and 1, use fragment clipping and fall back for unsupported geometry/colors.
+5. Verify five shader overlays, shared Unicode decoding, Nexo/PackSquash and the final merged pack. The marker must be decoded in the correct order relative to SharedGlyphAddress; do not reduce its address stride or increase float offsets without tests. Preserve external fonts/bossbars and normal shadow/style behavior. Unsupported custom shaders must fall back or reject the opt-in build, not silently generate broken glyphs.
+
+Before merging, test real Paper and Folia clients, reload, reconnect, multiple regions, repeated popups, low update frequencies and stalled/restarted animations. Measure actual server allocations, packet rates and client frame time. No production deployment until verified.
