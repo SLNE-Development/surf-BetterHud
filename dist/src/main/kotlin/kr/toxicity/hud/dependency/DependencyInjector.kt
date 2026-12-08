@@ -2,8 +2,6 @@ package kr.toxicity.hud.dependency
 
 import kr.toxicity.hud.api.BetterHudDependency
 import kr.toxicity.hud.api.BetterHudLogger
-import kr.toxicity.hud.util.subFile
-import kr.toxicity.hud.util.subFolder
 import me.lucko.jarrelocator.JarRelocator
 import me.lucko.jarrelocator.Relocation
 import java.io.File
@@ -11,8 +9,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.net.URLClassLoader
+import java.nio.file.Files
 
-class DependencyInjector(version: String, dataFolder: File, private val logger: BetterHudLogger, classLoader: URLClassLoader) {
+class DependencyInjector(@Suppress("UNUSED_PARAMETER") version: String, dataFolder: File, private val logger: BetterHudLogger, classLoader: URLClassLoader) {
     companion object {
         private const val CENTRAL = "https://maven-central.storage-download.googleapis.com/maven2"
     }
@@ -29,45 +28,41 @@ class DependencyInjector(version: String, dataFolder: File, private val logger: 
         UrlProcessor { p1 -> unsafe.addURL(p1) }
     }
 
-    private val dir = dataFolder.apply {
-        mkdirs()
-    }.subFolder(".libraries")
-
-    init {
-        if (dataFolder.subFile("version.txt").readText() != version) dir.deleteRecursively()
-    }
+    private val cache = DependencyCache(dataFolder.toPath().resolve(".libraries"))
 
     fun load(dependency: BetterHudDependency) {
-        val file = File(dir, dependency.toPath().replace('/', File.separatorChar)).apply {
-            parentFile.mkdirs()
-        }
-        if (!file.exists() || file.length() == 0L) {
+        val file = cache.getOrCreate(dependency.toPath(), dependency.isRelocate) { staging ->
             logger.info("Downloading ${dependency.name}-${dependency.version}...")
             val connection = URI.create("$CENTRAL/${dependency.toPath()}").toURL().openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.inputStream.buffered().use { input ->
-                if (dependency.isRelocate) {
-                    val tempFile = File.createTempFile(file.name, System.currentTimeMillis().toString()).apply {
-                        outputStream().buffered().use { output ->
+            try {
+                connection.requestMethod = "GET"
+                connection.inputStream.buffered().use { input ->
+                    if (dependency.isRelocate) {
+                        val tempFile = Files.createTempFile(staging.parent, ".betterhud-library-", ".jar")
+                        try {
+                            Files.newOutputStream(tempFile).buffered().use { output ->
+                                input.copyTo(output)
+                            }
+                            val target = dependency.group.replace("{}", "/")
+                            JarRelocator(
+                                tempFile.toFile(),
+                                staging.toFile(),
+                                listOf(Relocation(target, "kr.toxicity.hud.shaded.$target"))
+                            ).run()
+                        } finally {
+                            Files.deleteIfExists(tempFile)
+                        }
+                    } else {
+                        Files.newOutputStream(staging).buffered().use { output ->
                             input.copyTo(output)
                         }
                     }
-                    val target = dependency.group.replace("{}", "/")
-                    JarRelocator(
-                        tempFile,
-                        file,
-                        listOf(Relocation(target, "kr.toxicity.hud.shaded.$target"))
-                    ).run()
-                    tempFile.delete()
-                } else {
-                    file.outputStream().buffered().use { output ->
-                        input.copyTo(output)
-                    }
                 }
+            } finally {
+                connection.disconnect()
             }
-            connection.disconnect()
         }
-        addUrl(file.toURI().toURL())
+        addUrl(file.toUri().toURL())
     }
 
     @Suppress("UNCHECKED_CAST", "DEPRECATION")
