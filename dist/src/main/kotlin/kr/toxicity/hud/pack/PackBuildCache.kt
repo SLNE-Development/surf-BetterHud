@@ -13,7 +13,8 @@ internal class PackBuildCache(
     private val marker: Path,
     target: Path,
     files: Map<String, ByteArray>,
-    protection: Boolean
+    protection: Boolean,
+    deterministic: Boolean = true
 ) {
     private val target = target.toAbsolutePath().normalize()
     private val inputHash: String
@@ -27,7 +28,8 @@ internal class PackBuildCache(
             digest.update(length.array())
             digest.update(bytes)
         }
-        field("betterhud-zip-v2-deterministic".encodeToByteArray())
+        val format = if (deterministic) "betterhud-zip-v2-deterministic" else "betterhud-zip-v2-upstream"
+        field(format.encodeToByteArray())
         field(this.target.toString().encodeToByteArray())
         field(protection.toString().encodeToByteArray())
         for ((path, bytes) in files.toSortedMap()) {

@@ -51,7 +51,7 @@ object PackGenerator {
                     }
                 }
                 check(size == tasks.size) { "Resource pack generation did not complete." }
-                val settings = ConfigManagerImpl
+                val settings = ConfigManagerImpl.surf
                 if (FontSubsetRegistry.enabled) {
                     runCatching {
                         TreeMap(this).apply {

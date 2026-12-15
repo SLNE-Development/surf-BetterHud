@@ -6,6 +6,22 @@ import kotlin.test.assertTrue
 
 class BossBarUpdateCacheTest {
     @Test
+    fun compactionCanBeReusedIndependentlyOfSuccessfulPacketDelivery() {
+        val cache = BossBarUpdateCache<String, Int>()
+        var calls = 0
+        fun render(raw: String) = cache.compact(raw) { calls++; it.trim() }
+        val component = render(" hud ")
+        assertFalse(cache.isUnchanged(cache.revision(), render(" hud "), 1))
+        cache.recordSent(cache.revision(), component, 1)
+        assertTrue(cache.isUnchanged(cache.revision(), render(" hud "), 1))
+        cache.invalidate()
+        assertFalse(cache.isUnchanged(cache.revision(), render(" hud "), 1))
+        assertTrue(calls == 1)
+        assertTrue(render(" new ") == "new")
+        assertTrue(calls == 2)
+    }
+
+    @Test
     fun firstSendIsRequiredAndIdenticalStateIsSuppressed() {
         val cache = BossBarUpdateCache<String, Int>()
         val revision = cache.revision()

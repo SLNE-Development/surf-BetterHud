@@ -31,6 +31,19 @@ fun RenderedImage.toByteArray(): ByteArray {
     return byte.toByteArray()
 }
 
+/** Decodes 16 rows of packed Unifont pixels, most significant bit first. */
+internal fun ByteArray.unifontImage(): BufferedImage {
+    val width = size / 2
+    val image = BufferedImage(width, 16, BufferedImage.TYPE_INT_ARGB)
+    for (row in 0 until 16) {
+        for (x in 0 until width) {
+            val bit = row * width + x
+            if (this[bit / 8].toInt() and (0x80 ushr (bit % 8)) != 0) image.setRGB(x, row, WHITE)
+        }
+    }
+    return image
+}
+
 fun ByteArray.hexToImage(): BufferedImage {
     val width = size / 16
     val image = BufferedImage(width, 16, BufferedImage.TYPE_INT_ARGB)

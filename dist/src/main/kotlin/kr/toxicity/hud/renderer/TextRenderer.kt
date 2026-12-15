@@ -14,7 +14,6 @@ import kr.toxicity.hud.util.*
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextReplacementConfig
 import net.kyori.adventure.text.format.NamedTextColor
-import net.kyori.adventure.text.format.ShadowColor
 import net.kyori.adventure.text.minimessage.Context
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
@@ -79,46 +78,56 @@ class TextRenderer(
             }
             if (!cond(targetHudPlayer)) return@build EMPTY_PIXEL_COMPONENT
 
-            var widthComp = EMPTY_WIDTH_COMPONENT
-
-            val compList = buildPattern(targetHudPlayer)
-                .parseToComponent()
-                .splitWithWidthLookup(splitOption, widthLookup)
-            var max = 0
-            compList.forEachIndexed { index, comp ->
-                if (data.font.lastIndex < index) return@forEachIndexed
-                val backgroundKey = data.font[index]
-                var finalComp = comp
-                finalComp.component.font(backgroundKey.textKey)
-                // Address only the text. Backgrounds retain their original font, ascent and shader.
-                finalComp = backgroundKey.sharedOffset?.wrap(finalComp, backgroundKey.textKey) ?: finalComp
-                //TODO replace it to proper background in the future.
-                backgroundKey.background?.let {
-                    val builder = Component.text().append(it.leftGlyph)
-                    var length = 0
-                    while (length < comp.width) {
-                        builder.append(it.bodyGlyph)
-                        length += it.body.width
-                    }
-                    val total = it.left.width + length + it.right.width
-                    val minus = -total + (length - comp.width) / 2 + it.left.width - it.x
-
-                    var build = EMPTY_WIDTH_COMPONENT.finalizeFont()
-                    if (it.x != 0) build += it.x.toSpaceComponent()
-                    build += WidthComponent(builder.append(it.rightGlyph).font(backgroundKey.key), total).shadow(0)
-                    if (max < build.width) max = build.width
-                    finalComp = build + minus.toSpaceComponent() + finalComp + (-minus - finalComp.width).toSpaceComponent()
-                } ?: run {
-                    if (max < finalComp.width) max = finalComp.width
-                }
-                widthComp = widthComp plusWithAlign finalComp
-            }
-            widthComp.shadow(outline).applyColor(colorApply(targetHudPlayer)).toPixelComponent(when (align) {
-                LayoutAlign.LEFT -> x
-                LayoutAlign.CENTER -> x - max / 2
-                LayoutAlign.RIGHT -> x - max
-            })
+            val text = buildPattern(targetHudPlayer)
+            val rendered = if (disableNumberFormat && !useLegacyFormat && text.length <= 256 && '<' !in text) {
+                plainText.render(text)
+            } else renderText(text)
+            rendered.applyColor(colorApply(targetHudPlayer))
         }
+    }
+
+    private val plainText = LastRenderedText(::renderText)
+
+    private fun renderText(text: String): PixelComponent {
+        var widthComp = EMPTY_WIDTH_COMPONENT
+
+        val compList = text
+            .parseToComponent()
+            .splitWithWidthLookup(splitOption, widthLookup)
+        var max = 0
+        compList.forEachIndexed { index, comp ->
+            if (data.font.lastIndex < index) return@forEachIndexed
+            val backgroundKey = data.font[index]
+            var finalComp = comp
+            finalComp.component.font(backgroundKey.textKey)
+            // Address only the text. Backgrounds retain their original font, ascent and shader.
+            finalComp = backgroundKey.sharedOffset?.wrap(finalComp, backgroundKey.textKey) ?: finalComp
+            //TODO replace it to proper background in the future.
+            backgroundKey.background?.let {
+                val builder = Component.text().append(it.leftGlyph)
+                var length = 0
+                while (length < comp.width) {
+                    builder.append(it.bodyGlyph)
+                    length += it.body.width
+                }
+                val total = it.left.width + length + it.right.width
+                val minus = -total + (length - comp.width) / 2 + it.left.width - it.x
+
+                var build = EMPTY_WIDTH_COMPONENT.finalizeFont()
+                if (it.x != 0) build += it.x.toSpaceComponent()
+                build += WidthComponent(builder.append(it.rightGlyph).font(backgroundKey.key), total).shadow(0)
+                if (max < build.width) max = build.width
+                finalComp = build + minus.toSpaceComponent() + finalComp + (-minus - finalComp.width).toSpaceComponent()
+            } ?: run {
+                if (max < finalComp.width) max = finalComp.width
+            }
+            widthComp = widthComp plusWithAlign finalComp
+        }
+        return widthComp.shadow(outline).toPixelComponent(when (align) {
+            LayoutAlign.LEFT -> x
+            LayoutAlign.CENTER -> x - max / 2
+            LayoutAlign.RIGHT -> x - max
+        })
     }
 
     private infix fun WidthComponent.plusWithAlign(other: WidthComponent) = plusWithAlign(lineAlign, other)

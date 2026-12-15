@@ -37,6 +37,7 @@ object ImageManager : BetterHudManager {
 
     override fun preReload() {
         imageMap.clear()
+        imageNameComponent.clear()
     }
 
     override fun reload(workingDirectory: File, info: ReloadInfo, resource: GlobalResource) {

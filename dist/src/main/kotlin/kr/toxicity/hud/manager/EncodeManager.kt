@@ -18,8 +18,12 @@ object EncodeManager : BetterHudManager {
     override fun reload(workingDirectory: File, info: ReloadInfo, resource: GlobalResource) {
     }
 
+    internal fun reset() {
+        synchronized(encodeMap) { encodeMap.clear() }
+    }
+
     override fun postReload() {
-        encodeMap.clear()
+        reset()
     }
 
     override fun end() {

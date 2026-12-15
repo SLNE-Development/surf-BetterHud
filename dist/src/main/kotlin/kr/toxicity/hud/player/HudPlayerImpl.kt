@@ -152,11 +152,12 @@ abstract class HudPlayerImpl : HudPlayer {
             val comp = accumulator.build().finalizeFont()
             last = comp
 
-            sendBossBar(revision, comp.component.build().compact())
+            sendBossBar(revision, comp.component.build())
         } else sendBossBar(revision, EMPTY_COMPONENT)
     }
 
-    private fun sendBossBar(revision: Long, component: Component) {
+    private fun sendBossBar(revision: Long, raw: Component) {
+        val component = bossBarUpdates.compact(raw) { it.compact() }
         if (updateCoalescer.isClosed) return
         val targetColor = color ?: ShaderManagerImpl.barColor
         if (bossBarUpdates.isUnchanged(revision, component, targetColor)) return

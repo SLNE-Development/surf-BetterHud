@@ -1,6 +1,9 @@
 # Font subsetting (experimental, opt-in)
 
+Configure these options in [surf.yml](../common-resources/surf.yml). The [master switch](surf.md) also controls subsetting.
+
 ```yaml
+pack-optimizations: true
 subset-static-text: true
 character-sets:
   numbers:

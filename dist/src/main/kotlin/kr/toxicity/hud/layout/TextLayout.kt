@@ -130,8 +130,8 @@ interface TextLayout : HudLayout<TextElement> {
             loc
         )
 
-        internal val shareUnicodeGlyphs = yamlObject.getAsBoolean("share-unicode-glyphs", true)
-        internal val subsetStaticText = yamlObject.getAsBoolean("subset-static-text", true)
+        internal val shareUnicodeGlyphs = ConfigManagerImpl.surf.shareUnicodeGlyphs && yamlObject.getAsBoolean("share-unicode-glyphs", true)
+        internal val subsetStaticText = ConfigManagerImpl.surf.enabled && yamlObject.getAsBoolean("subset-static-text", true)
         override val pattern: String = yamlObject["pattern"]?.asString().ifNull { "pattern value not set: $s" }
         override val scale: Double = yamlObject.getAsDouble("scale", 1.0)
         override val space: Int = yamlObject.getAsInt("space", 0)

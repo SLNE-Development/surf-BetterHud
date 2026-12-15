@@ -14,10 +14,24 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 class PopupLifecycleTest {
+    @Test fun mappedRefreshCannotReviveAnExpiredIteratorBeforeUnlinking() {
+        val lifetime = PopupLifetime(2)
+        assertTrue(lifetime.advance())
+        assertTrue(lifetime.refresh())
+        assertTrue(lifetime.advance())
+        assertFalse(lifetime.advance())
+        assertFalse(lifetime.refresh())
+        assertFalse(lifetime.advance())
+        val permanent = PopupLifetime(-1)
+        assertTrue(permanent.advance())
+        assertTrue(permanent.refresh())
+    }
+
     private class Iterator(private val label: String = "xp", private val unique: Boolean = false,
                            private val beforeIndex: () -> Unit = {},
                            private val condition: () -> Boolean = { true },
-                           private val pushing: Boolean = false) : PopupIterator {
+                           private val pushing: Boolean = false,
+                           private val slots: Int = 1) : PopupIterator {
         private var position = -1
         private var priorityValue = -1
         private val removal = AtomicBoolean()
@@ -27,7 +41,7 @@ class PopupLifecycleTest {
         private val popup = object : Popup {
             override fun getName() = label
             override fun getGroupName() = "xp"
-            override fun getMaxStack() = 1
+            override fun getMaxStack() = slots
             override fun isDefault() = false
             override fun getType(): HudObjectType<*> = error("unused")
             override fun tick() = 1L
@@ -40,7 +54,7 @@ class PopupLifecycleTest {
         override fun push() = pushing
         override fun getIndex(): Int { beforeIndex(); return position }
         override fun setIndex(index: Int) { position = index }
-        override fun getMaxIndex() = 0
+        override fun getMaxIndex() = slots - 1
         override fun available() = condition()
         override fun alwaysCheckCondition() = false
         override fun remove() { removal.set(true) }
@@ -53,6 +67,42 @@ class PopupLifecycleTest {
         override fun getPriority() = priorityValue
         override fun setPriority(priority: Int) { priorityValue = priority }
         override fun compareTo(other: PopupIterator) = position.compareTo(other.index)
+    }
+
+    @Test fun pushDuringConditionCannotMixOldAndNewSlots() {
+        val group = PopupIteratorGroupImpl()
+        val entered = CountDownLatch(1)
+        val pushed = CountDownLatch(1)
+        group.addIterator(Iterator("a", slots = 3))
+        group.addIterator(Iterator("b", slots = 3, condition = {
+            entered.countDown()
+            check(pushed.await(5, TimeUnit.SECONDS))
+            true
+        }))
+        group.addIterator(Iterator("c", slots = 3))
+        fun frame() = buildList {
+            group.renderFrame { entry, slot ->
+                add(entry.name() to slot)
+                emptyList()
+            }
+        }
+        Executors.newSingleThreadExecutor().use { executor ->
+            val render = executor.submit<List<Pair<String, Int>>> { frame() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            try { group.addIterator(Iterator("d", pushing = true, slots = 3)) } finally { pushed.countDown() }
+            assertEquals(listOf("a" to 0, "b" to 1, "c" to 2), render.get(5, TimeUnit.SECONDS))
+            assertEquals(listOf("b" to 0, "c" to 1, "d" to 2), frame())
+        }
+    }
+
+    @Test fun expiredEntryPromotesQueuedPopupInTheSameFrame() {
+        val group = PopupIteratorGroupImpl()
+        group.addIterator(Iterator(condition = { false }))
+        val queued = Iterator("queued")
+        group.addIterator(queued)
+        group.next()
+        assertEquals(1, queued.renders)
+        assertEquals(0, queued.index)
     }
 
     @Test fun registrationPublishesOnlyAnOccupiedGroup() {

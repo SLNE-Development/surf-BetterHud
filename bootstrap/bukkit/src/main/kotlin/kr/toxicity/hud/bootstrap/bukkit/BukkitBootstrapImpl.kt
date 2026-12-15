@@ -70,7 +70,7 @@ class BukkitBootstrapImpl : BukkitBootstrap, JavaPlugin() {
     }.getOrDefault(false)
 
     private val scheduler = if (isFolia) PaperScheduler(this) else BukkitScheduler(this)
-    private val updateTask = ArrayList<PlaceholderTask>()
+    @Volatile private var updateTasks: List<PlaceholderTask> = emptyList()
     private val minecraftVersion by lazy {
         Bukkit.getBukkitVersion()
             .substringBefore('-')
@@ -112,7 +112,7 @@ class BukkitBootstrapImpl : BukkitBootstrap, JavaPlugin() {
             HandlerList.unregisterAll(listener)
         }
         addReloadEndTask {
-            updateTask.clear()
+            val tasks = ArrayList<PlaceholderTask>()
             if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
                 DATA_FOLDER.subFolder("placeholders").forEachAllYaml(CONSOLE) { file, s, yamlObject ->
                     runCatching {
@@ -120,7 +120,7 @@ class BukkitBootstrapImpl : BukkitBootstrap, JavaPlugin() {
                         val placeholder = yamlObject["placeholder"]?.asString().ifNull { "placeholder not set." }
                         val update = yamlObject.getAsInt("update", 1).coerceAtLeast(1)
                         val async = yamlObject.getAsBoolean("async", false)
-                        updateTask.add(object : PlaceholderTask {
+                        tasks.add(object : PlaceholderTask {
                             override val tick: Int = update
                             override val async: Boolean = async
 
@@ -135,24 +135,26 @@ class BukkitBootstrapImpl : BukkitBootstrap, JavaPlugin() {
                     }
                 }
             }
+            updateTasks = tasks
         }
     }
 
     fun update(player: HudPlayer) {
-        val task = updateTask.filter {
-            player.tick % it.tick == 0L
+        val tasks = updateTasks
+        if (tasks.isEmpty()) return
+        val tick = player.tick
+        var pending: MutableList<PlaceholderTask>? = null
+        for (placeholder in tasks) {
+            if (tick % placeholder.tick != 0L) continue
+            if (placeholder.async) placeholder(player) else {
+                if (pending == null) pending = ArrayList()
+                pending.add(placeholder)
+            }
         }
-        if (task.isNotEmpty()) {
-            val syncTask = ArrayList<PlaceholderTask>()
-            task.forEach {
-                if (it.async) it(player) else syncTask.add(it)
-            }
-            if (syncTask.isEmpty()) return
-            task(player.location()) {
-                syncTask.forEach {
-                    it(player)
-                }
-            }
+        val sync = pending ?: return
+        task(player.location()) {
+            if (tasks !== updateTasks || PlayerManagerImpl.getHudPlayer(player.uuid()) !== player) return@task
+            sync.forEach { it(player) }
         }
     }
 
@@ -289,6 +291,7 @@ class BukkitBootstrapImpl : BukkitBootstrap, JavaPlugin() {
             asyncTask {
                 DatabaseManagerImpl.currentDatabase.load(impl)
                 task {
+                    if (PlayerManagerImpl.getHudPlayer(impl.uuid()) !== impl) return@task
                     sendResourcePack(impl)
                     player.updateCommands()
                     HudPlayerJoinEvent(impl).call()

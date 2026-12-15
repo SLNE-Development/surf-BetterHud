@@ -10,8 +10,10 @@ class BackgroundLayout(
     val right: WidthComponent,
     val body: WidthComponent
 ) {
-    // Background glyphs are immutable after layout construction. Reuse these
-    // components instead of building each segment again for each player/update.
+    init {
+        require(body.width > 0) { "Background body must be at least one pixel wide after scaling." }
+    }
+
     internal val leftGlyph = left.component.build()
     internal val bodyGlyph = body.component.build()
     internal val rightGlyph = right.component.build()

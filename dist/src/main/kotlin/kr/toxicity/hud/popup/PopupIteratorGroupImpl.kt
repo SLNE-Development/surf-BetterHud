@@ -79,12 +79,14 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
         !iterator.markedAsRemoval() && members.contains(iterator)
     }
 
-    internal fun removeIterator(iterator: PopupIterator) {
-        synchronized(source) {
+    internal fun removeIterator(iterator: PopupIterator): Boolean {
+        val removed = synchronized(source) {
             val position = source.indexOfFirst { it === iterator }
             if (position >= 0) removeAtLocked(position)
+            position >= 0
         }
         iterator.remove()
+        return removed
     }
 
     private fun removeAtLocked(position: Int) {
@@ -102,13 +104,24 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
         removed.forEach { it.remove() }
     }
 
-    override fun next(): List<WidthComponent> {
-        val snapshot = synchronized(source) { source.toList() }
+    override fun next(): List<WidthComponent> = renderFrame { iterator, position ->
+        if (iterator is PopupIteratorImpl) iterator.renderAt(position) else iterator.next()
+    }
+
+    internal fun renderFrame(render: (PopupIterator, Int) -> List<WidthComponent>): List<WidthComponent> {
+        // A concurrent push can move multiple slots during a condition callback. Only this
+        // frame's own removals promote queued entries into its captured positions.
+        val snapshot: Array<PopupIterator>
+        val positions: IntArray
+        synchronized(source) {
+            snapshot = source.toTypedArray()
+            positions = IntArray(snapshot.size) { snapshot[it].index }
+        }
         val result = ArrayList<WidthComponent>()
-        for (iterator in snapshot) {
-            val position = synchronized(source) {
-                if (members.contains(iterator)) iterator.index else null
-            } ?: continue
+        var removed = 0
+        for ((index, iterator) in snapshot.withIndex()) {
+            if (!synchronized(source) { members.contains(iterator) }) continue
+            val position = positions[index] - removed
 
             // Conditions and renderer callbacks can themselves call the popup API.
             // Neither callback may run while holding the collection monitor.
@@ -119,13 +132,13 @@ class PopupIteratorGroupImpl : PopupIteratorGroup {
                 !iterator.available() -> true
                 else -> {
                     if (containsIterator(iterator)) {
-                        val rendered = if (iterator is PopupIteratorImpl) iterator.renderAt(position) else iterator.next()
+                        val rendered = render(iterator, position)
                         if (containsIterator(iterator)) result.addAll(rendered)
                     }
                     false
                 }
             }
-            if (remove) removeIterator(iterator)
+            if (remove && removeIterator(iterator)) removed++
         }
         return result
     }

@@ -5,10 +5,9 @@ import kr.toxicity.hud.api.manager.ConfigManager.DebugLevel
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.api.version.MinecraftVersion
 import kr.toxicity.hud.configuration.PluginConfiguration
+import kr.toxicity.hud.configuration.SurfPackSettings
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.PackType
-import kr.toxicity.hud.pack.optimization.FontSubsetRegistry
-import kr.toxicity.hud.pack.optimization.SharedGlyphAddress
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.resource.KeyResource
 import kr.toxicity.hud.util.*
@@ -53,17 +52,7 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
         private set
     var enableProtection = true
         private set
-    internal var deduplicateFontTextures = false
-        private set
-    internal var deduplicateFontProviders = false
-        private set
-    internal var compactFontPages = false
-        private set
-    internal var shareUnicodeGlyphs = false
-        private set
-    internal var shareUnicodeBackgrounds = false
-        private set
-    internal var sharedUnicodeAddressLimit = SharedGlyphAddress.DEFAULT_LIMIT
+    internal var surf = SurfPackSettings.disabled
         private set
     var forceUpdate = false
         private set
@@ -131,7 +120,8 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
     }
 
     override fun preReload() {
-        FontSubsetRegistry.reset()
+        EncodeManager.reset()
+        surf = SurfPackSettings.load(PluginConfiguration.loadSurf()) { warn(it) }
         runCatching {
             File(DATA_FOLDER, "version.txt").bufferedWriter().use {
                 it.write(BOOTSTRAP.version())
@@ -186,16 +176,6 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             }
             versionCheck = yaml.getAsBoolean("version-check", false)
             enableProtection = yaml.getAsBoolean("enable-protection", false)
-            deduplicateFontTextures = yaml.getAsBoolean("deduplicate-font-textures", false)
-            deduplicateFontProviders = yaml.getAsBoolean("deduplicate-font-providers", false)
-            compactFontPages = yaml.getAsBoolean("compact-font-pages", false)
-            shareUnicodeGlyphs = yaml.getAsBoolean("share-unicode-glyphs", false)
-            shareUnicodeBackgrounds = yaml.getAsBoolean("share-unicode-backgrounds", false)
-            val requestedLimit = yaml.getAsInt("shared-unicode-address-limit", SharedGlyphAddress.DEFAULT_LIMIT)
-            sharedUnicodeAddressLimit = requestedLimit.coerceIn(1, SharedGlyphAddress.MAX_LIMIT)
-            if (requestedLimit != sharedUnicodeAddressLimit) {
-                warn("shared-unicode-address-limit $requestedLimit is outside 1..${SharedGlyphAddress.MAX_LIMIT}; using $sharedUnicodeAddressLimit.")
-            }
             mergeBossBar = yaml.getAsBoolean("merge-boss-bar", true)
             enableSelfHost = yaml.getAsBoolean("enable-self-host", false)
             mergeOtherFolders = yaml["merge-other-folders"]?.asArray()?.map {
@@ -237,7 +217,6 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             removeDefaultHotbar = yaml.getAsBoolean("remove-default-hotbar", false)
             disableLegacyOffset = yaml.getAsBoolean("disable-legacy-offset", false)
             mergeWithExternalResources = yaml.getAsBoolean("merge-with-external-resources", true)
-            FontSubsetRegistry.configure(yaml)
         }.handleFailure {
             "Unable to load config.yml"
         }

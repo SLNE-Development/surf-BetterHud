@@ -8,6 +8,8 @@ import kr.toxicity.hud.layout.ImageLayout
 import kr.toxicity.hud.manager.PlaceholderManagerImpl
 import kr.toxicity.hud.manager.PlayerManagerImpl
 import kr.toxicity.hud.util.*
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextColor
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -58,7 +60,7 @@ class ImageRenderer(
                         empty = empty.append(space, selected.images[frame])
                     }
                     empty.applyColor(colorApply(target))
-                } else component.type.getComponent(listen, frame, selected, target).applyColor(colorApply(target))
+                } else component.type.getComponent(listen, frame, selected, target).withImageColor(colorApply(target))
             } else {
                 if (clearListener) listen.clear(player)
                 EMPTY_PIXEL_COMPONENT
@@ -68,3 +70,6 @@ class ImageRenderer(
 
     fun max() = component.max
 }
+
+internal fun PixelComponent.withImageColor(color: TextColor?): PixelComponent =
+    if (color == null || color.value() == NamedTextColor.WHITE.value()) this else copy().applyColor(color)

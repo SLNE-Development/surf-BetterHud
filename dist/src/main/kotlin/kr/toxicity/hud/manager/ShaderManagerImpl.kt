@@ -135,12 +135,12 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             compileShader(resource)
         }
         // Shared fonts require their matching vertex decoder; do not publish a partial pack.
-        if (ConfigManagerImpl.shareUnicodeGlyphs) result.getOrThrow()
+        if (ConfigManagerImpl.surf.shareUnicodeGlyphs) result.getOrThrow()
         else result.handleFailure(info) { "Unable to load shader.yml" }
     }
 
     private fun compileShader(resource: GlobalResource) {
-        if (ConfigManagerImpl.shareUnicodeGlyphs) {
+        if (ConfigManagerImpl.surf.shareUnicodeGlyphs) {
             require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs for shared Unicode rendering." }
         }
         compiledLayout = hudShaders.entries.foldIndexed(arrayListOf()) { index, arr, entry ->
