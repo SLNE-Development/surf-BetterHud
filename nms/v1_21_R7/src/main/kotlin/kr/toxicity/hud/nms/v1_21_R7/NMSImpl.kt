@@ -503,10 +503,21 @@ class NMSImpl : NMS {
             }
         }
 
+        // Netty serializes writes on this channel. Inspect the ID before encoding a potentially large HUD.
+        private val nameProbe = object : ClientboundBossEventPacket.Handler {
+            var own = false
+            override fun updateName(id: UUID, name: net.minecraft.network.chat.Component) {
+                own = id == uuid
+            }
+        }
+
         override fun write(ctx: ChannelHandlerContext?, msg: Any?, promise: ChannelPromise?) {
             if (msg is ClientboundBossEventPacket) {
 
                 if (BetterHudAPI.inst().isMergeBossBar) {
+                    nameProbe.own = false
+                    msg.dispatch(nameProbe)
+                    if (nameProbe.own) return super.write(ctx, msg, promise)
                     val buf = HudByteBuf(Unpooled.buffer(1 shl 4)).apply {
                         ClientboundBossEventPacket.STREAM_CODEC.encode(this, msg)
                     }

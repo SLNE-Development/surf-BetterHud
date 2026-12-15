@@ -22,21 +22,43 @@ enum class PluginConfiguration(
     @Synchronized
     fun create(): YamlObject {
         val file = File(DATA_FOLDER, dir)
-        val defaults = BOOTSTRAP.resource(dir)?.use {
-            it.readBytes().toString(Charsets.UTF_8)
-        }.ifNull { "Resource '$dir' not found." }
+        val defaults = bundled(dir)
         val original = if (file.exists()) file.readText(Charsets.UTF_8) else null
-        val merged = CommentedYamlDefaults.merge(original, defaults)
-        // Keep the existing public YAML API; only the bundled config merge needs comments.
-        // Parse before replacing the file, so an invalid result never reaches disk.
-        val yaml = merged.byteInputStream(Charsets.UTF_8).use { it.toYaml() }
-        if (original != merged) {
-            val path = file.toPath()
-            val target = if (Files.exists(path)) path.toRealPath() else path
-            AtomicFileOutput.replace(target) { temporary ->
-                Files.writeString(temporary, merged, Charsets.UTF_8)
+        return update(file, original, CommentedYamlDefaults.merge(original, defaults))
+    }
+
+    companion object {
+        private fun bundled(name: String) = BOOTSTRAP.resource(name)?.use {
+            it.readBytes().toString(Charsets.UTF_8)
+        }.ifNull { "Resource '$name' not found." }
+
+        internal fun loadSurf() = loadSurf(DATA_FOLDER, bundled("surf.yml"))
+
+        internal fun loadSurf(directory: File, defaults: String): YamlObject {
+            val surf = File(directory, "surf.yml")
+            val config = File(directory, "config.yml")
+            val existing = surf.takeIf { it.exists() }?.readText()
+            if (existing != null || !config.exists()) {
+                return update(surf, existing, CommentedYamlDefaults.merge(existing, defaults))
             }
+            val original = config.readText()
+            val (standard, legacy) = CommentedYamlDefaults.splitSurf(original, defaults)
+            // Publish the destination first. A failed second write leaves the user's settings in both files.
+            val result = update(surf, null, CommentedYamlDefaults.merge(legacy, defaults))
+            if (legacy != null) update(config, original, standard)
+            return result
         }
-        return yaml
+
+        private fun update(file: File, original: String?, merged: String): YamlObject {
+            val yaml = merged.byteInputStream().use { it.toYaml() }
+            if (original != merged) {
+                val path = file.toPath()
+                val target = if (Files.exists(path)) path.toRealPath() else path
+                AtomicFileOutput.replace(target) { temporary ->
+                    Files.writeString(temporary, merged)
+                }
+            }
+            return yaml
+        }
     }
 }

@@ -7,6 +7,17 @@ import kotlin.test.*
 
 class PackBuildCacheTest {
     @Test
+    fun folderRollbackCleansOnlyReservedSharedFontsInsideTheNamespace() {
+        val prefix = "assets/custom/font/"
+        assertTrue(PackType.shouldClean(prefix + "surf_smooth_entry.json", "custom"))
+        assertTrue(PackType.shouldClean(prefix + "surf_shared_offsets.json", "custom"))
+        assertTrue(PackType.shouldClean(prefix + "surf_shared_" + "a".repeat(64) + ".json", "custom"))
+        assertFalse(PackType.shouldClean(prefix + "surf_shared_user.json", "custom"))
+        assertFalse(PackType.shouldClean(prefix + "nested/surf_shared_offsets.json", "custom"))
+        assertFalse(PackType.shouldClean("assets/custom/textures/surf_shared_offsets.json", "custom"))
+    }
+
+    @Test
     fun onlyCompletedAndVerifiedOutputCanBeReused() {
         val root = createTempDirectory("betterhud-cache").toFile()
         try {
@@ -25,6 +36,7 @@ class PackBuildCacheTest {
             assertNull(cache(mapOf("x" to byteArrayOf(1), "b" to byteArrayOf(2))).currentDigest())
             assertNull(cache(mapOf("a" to byteArrayOf(1,2), "b" to byteArrayOf())).currentDigest())
             assertNull(cache(protection = true).currentDigest())
+            assertNull(PackBuildCache(marker, target, files, false, deterministic = false).currentDigest())
             Files.write(target, byteArrayOf(3,4,6))
             assertNull(cache().currentDigest())
             Files.delete(target)

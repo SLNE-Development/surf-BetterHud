@@ -1,6 +1,6 @@
 # Shared Unicode rendering (experimental, opt-in)
 
-Set `share-unicode-glyphs: true` in BetterHud's config.yml to share generated Unicode font definitions across compatible HUD/popup placements. This adapts the address-space approach from [BetterHud-FOTIA](https://github.com/Ti-Avanti/BetterHud-FOTIA). Use the same configuration, layouts, BetterHud version and final generated pack on every renderer and resource-pack generator. This changes the rendering protocol; an upstream plugin or a pack generated with the option disabled is not interchangeable.
+Enable `pack-optimizations` and `share-unicode-glyphs` in [surf.yml](../common-resources/surf.yml) to share Unicode fonts across compatible HUD and popup placements. This adapts the address-space approach from [BetterHud-FOTIA](https://github.com/Ti-Avanti/BetterHud-FOTIA). Use the same configuration, layouts, BetterHud version and final generated pack on every renderer and resource-pack generator. An upstream plugin requires a pack with shared Unicode disabled.
 
 The generated bitmap providers retain all characters, dimensions and relative ascents. Paired space glyphs carry zero-net-width layout addresses, and the vertex shader decodes those addresses only for the reserved shared glyph band. By default up to 128 distinct placements use the shared renderer; additional placements, custom bitmap fonts, backgrounds (unless enabled separately), large offsets and unusually wide configured split widths keep the old path. An individual text layout can set `share-unicode-glyphs: false`. Use the legacy path for text with unusually long lines, extreme group offsets, custom decorations, or custom shaders that depend on the original encoded coordinates. Visible shared text must stay within +/-4096 logical pixels of the bossbar origin (address stride 8192). Unbounded single-line layouts must enforce that limit in their input.
 
@@ -19,6 +19,6 @@ Existing on-disk shader templates are not edited. Unsupported decode points fail
 1. Keep the last working final pack and original plugin JAR.
 2. Enable the option on the generator and test server. Rebuild and distribute the final pack using the normal pipeline.
 3. Test text positions at multiple GUI scales, mixed Unicode, images, bold/italic, dynamic values, popup stacking/animation, HUD reload and reconnect. Verify custom shaders visually, and compare the number of font providers and final pack size.
-4. To roll back, disable the option on all servers, restart with the original configuration, and restore the previously generated compatible pack. A server JAR swap alone is not sufficient with a shared-Unicode pack.
+4. To roll back all Surf pack changes, follow the [pack rollback procedure](surf.md#rollback).
 
 Automated tests cover address calculation, template insertion and component marker behavior; actual Minecraft shader and client loading tests remain required.

@@ -92,6 +92,13 @@ class HudImpl(
 
     private val conditions = section.toConditions(this) build UpdateEvent.EMPTY
 
+    override fun add(player: HudPlayer): Boolean {
+        val objects = player.hudObjects
+        val key = identifier()
+        if (objects.containsKey(key)) return false
+        return objects.putIfAbsent(key, getComponentsByType(player)) == null
+    }
+
     override fun createRenderer(player: HudPlayer): HudComponentSupplier<Hud> {
         val map = elements.map {
             it.animationType to it.elements.map { p ->

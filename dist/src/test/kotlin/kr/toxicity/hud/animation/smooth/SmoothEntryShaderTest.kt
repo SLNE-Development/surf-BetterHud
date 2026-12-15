@@ -2,7 +2,7 @@ package kr.toxicity.hud.animation.smooth
 
 import kr.toxicity.hud.api.component.PixelComponent
 import kr.toxicity.hud.api.component.WidthComponent
-import kr.toxicity.hud.location.PixelLocation
+import kr.toxicity.hud.animation.AnimationLocation.Sample
 import kr.toxicity.hud.util.CENTER_SPACE_CODEPOINT
 import kr.toxicity.hud.util.parseChar
 import net.kyori.adventure.key.Key
@@ -18,7 +18,7 @@ class SmoothEntryShaderTest {
     @Test
     fun decoderIsOnlyInjectedForRegisteredProfilesAndPreservesOriginalShader() {
         assertSame(template, SmoothEntryShader.patchVertex(template, emptyMap()))
-        val points = listOf(PixelLocation(20, -8, 0.0), PixelLocation.zero)
+        val points = listOf(Sample(20.0, -8.0, 0.0), Sample(0.0, 0.0, 1.0))
         val patched = SmoothEntryShader.patchVertex(template, mapOf(7 to points))
         assertTrue(patched.indexOf("void surfSmoothEntry(int profile, inout vec3 pos, inout float opacity) {") <
             patched.indexOf("void main() {"))

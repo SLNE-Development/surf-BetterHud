@@ -20,6 +20,7 @@ class ImageElement(
     val type: ImageType,
     setting: YamlObject
 ) : HudElement, ConditionSource by ConditionSource.Impl(setting), PlaceholderSource by PlaceholderSource.Impl(setting) {
+    internal var leftSplit = false
     val listener = setting["listener"]?.asObject()?.let {
         ListenerManagerImpl.getListener(it)
     }

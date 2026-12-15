@@ -10,6 +10,7 @@ data class HudShader @JvmOverloads constructor(
     val opacity: Double,
     val property: Int,
     internal val smoothEntry: Int = 0,
+    internal val progressCenter: Int = Int.MIN_VALUE,
 ) : Comparable<HudShader> {
     companion object {
         private val comparator = Comparator.comparing { s: HudShader ->
@@ -26,6 +27,8 @@ data class HudShader @JvmOverloads constructor(
             s.property
         }.thenComparingInt { s: HudShader ->
             s.smoothEntry
+        }.thenComparingInt { s: HudShader ->
+            s.progressCenter
         }
     }
 

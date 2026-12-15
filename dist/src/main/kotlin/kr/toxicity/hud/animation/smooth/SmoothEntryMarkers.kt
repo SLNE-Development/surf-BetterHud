@@ -18,8 +18,11 @@ internal class SmoothEntryMarkers(private val key: Key) {
         Pair(marker(stamp, false), marker(stamp, true))
     }
 
-    fun wrap(component: WidthComponent, stamp: Int): WidthComponent {
+    fun wrap(component: WidthComponent, stamp: Int, moving: Component? = null): WidthComponent {
         val pair = markers[stamp]
+        if (moving != null) return WidthComponent(
+            Component.text().append(pair.end).append(moving).append(pair.start), component.width
+        )
         return WidthComponent(Component.text().append(pair.start).append(component.component).append(pair.end),
             component.width)
     }

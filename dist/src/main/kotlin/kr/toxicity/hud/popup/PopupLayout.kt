@@ -1,6 +1,8 @@
 package kr.toxicity.hud.popup
 
 import com.google.gson.JsonArray
+import kr.toxicity.hud.animation.smooth.ProgressRenderer
+import kr.toxicity.hud.animation.smooth.progressRenderer
 import kr.toxicity.hud.animation.smooth.SmoothClockObserver
 import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
 import kr.toxicity.hud.animation.smooth.SmoothEntryState
@@ -15,6 +17,8 @@ import kr.toxicity.hud.image.ImageComponent
 import kr.toxicity.hud.image.LoadedImage
 import kr.toxicity.hud.layout.BackgroundLayout
 import kr.toxicity.hud.layout.LayoutGroup
+import kr.toxicity.hud.layout.enums.LayoutAlign
+import kr.toxicity.hud.layout.enums.LayoutOffset
 import kr.toxicity.hud.location.GuiLocation
 import kr.toxicity.hud.location.LocationGroup
 import kr.toxicity.hud.location.PixelLocation
@@ -62,9 +66,9 @@ class PopupLayout(
         val interval = ConfigManagerImpl.tickSpeed
         val entry = entryProfile?.takeIf {
             interval in 1..20 && parent.tick() in 1..(20L / interval)
-        }?.let { SmoothEntryState(it.duration, it.delay) }
-        val map = groups.map {
-            it.getComponent(reason, frameSupplier, entry).let { componentBuilder ->
+        }?.let { SmoothEntryState(it.duration, it.delay, it.stack) }
+        val map = groups.mapIndexed { slot, group ->
+            group.getComponent(reason, frameSupplier, entry, slot).let { componentBuilder ->
                 { player: HudPlayer ->
                     if (build(player)) componentBuilder(player) else Runner {
                         EMPTY_WIDTH_COMPONENT
@@ -81,20 +85,24 @@ class PopupLayout(
         private val elements = layout.animation.location.map { location ->
             PopupElement(pair, array, location)
         }
+        private val indices = elements.indices.toList()
         private val smooth = entryProfile?.let { PopupElement(pair, array, PixelLocation.zero, it) }
 
         fun getComponent(reason: UpdateEvent, frameSupplier: (HudPlayer) -> Long,
-                         entry: SmoothEntryState?): (HudPlayer) -> Runner<WidthComponent> {
+                         entry: SmoothEntryState?, slot: Int): (HudPlayer) -> Runner<WidthComponent> {
             return { p ->
                 val frame = {
                     frameSupplier(p)
                 }
-                val m = elements.map {
-                    it.getComponent(reason, frame)(p)
+                val cache = arrayOfNulls<Runner<WidthComponent>>(elements.size)
+                fun discrete(index: Int): WidthComponent {
+                    val runner = cache[index] ?: elements[index].getComponent(reason, frame)(p).also { cache[index] = it }
+                    return runner()
                 }
+                fun ordinary(tick: Long) = discrete(layout.animation.type.choose(indices, tick))
                 val animated = if (entry != null) smooth?.getSmoothComponent(reason, frame)?.invoke(p) else null
                 if (entry == null || animated == null) {
-                    Runner { layout.animation.type.choose(m, frame())() }
+                    Runner { ordinary(frame()) }
                 } else {
                     val profile = checkNotNull(entryProfile)
                     val clock = { SmoothClockObserver.read(p) }
@@ -104,11 +112,12 @@ class PopupLayout(
                             if (profile.diagnostics && entry.reportFallbackOnce()) {
                                 info("Smooth entry: fallback ${profile.name} ($reason).")
                             }
-                            return layout.animation.type.choose(m, current)()
+                            return ordinary(current)
                         }
-                        when (val stamp = entry.select(current, clock)) {
-                            SmoothEntryState.LEGACY -> legacy("clock unavailable or changed")
-                            SmoothEntryState.FINISHED -> m.last()()
+                        val stamp = entry.select(current, slot, clock)
+                        when {
+                            stamp == SmoothEntryState.LEGACY -> legacy("clock unavailable or changed")
+                            stamp == SmoothEntryState.FINISHED && entry.moving == null -> discrete(elements.lastIndex)
                             else -> {
                                 val component = animated()
                                 if (component == null) {
@@ -118,7 +127,13 @@ class PopupLayout(
                                     if (profile.diagnostics && entry.reportSmoothOnce()) {
                                         info("Smooth entry: rendering ${profile.name} (stamp=$stamp).")
                                     }
-                                    profile.markers.wrap(component, stamp)
+                                    val motion = entry.moving
+                                    val encoded = if (motion != null)
+                                        profile.stack?.encode(component.component.build(), motion.payload) else null
+                                    if (motion != null && encoded != null)
+                                        profile.markers.wrap(component, motion.stamp, encoded)
+                                    else if (stamp == SmoothEntryState.FINISHED) discrete(elements.lastIndex)
+                                    else profile.markers.wrap(component, stamp)
                                 }
                             }
                         }
@@ -129,13 +144,16 @@ class PopupLayout(
     }
     private inner class PopupElement(pair: LocationGroup, val array: JsonArray, location: PixelLocation,
                                      private val smoothProfile: SmoothEntryRendering.Profile? = null) {
+        private val progress = mutableMapOf<HudRenderer, ProgressRenderer>()
         private val ownedFonts = if (smoothProfile != null) hashSetOf(parent.imageKey) else null
         private val elementGui = pair.gui + parent.gui + globalLocation
         private val elementPixel = globalPixel + location
 
         fun getComponent(reason: UpdateEvent, frameSupplier: () -> Long): (HudPlayer) -> Runner<WidthComponent> {
-            val providers = renderers.map {
-                it.render(reason)
+            val providers = renderers.map { renderer ->
+                val bar = progress[renderer]
+                if (bar == null) renderer.render(reason)
+                else { player: HudPlayer -> bar.bind(reason, player) }
             }
             return { player ->
                 val result = providers.map {
@@ -213,14 +231,19 @@ class PopupLayout(
                     it.key to it.value.toComponent()
                 })
             }
-            ImageRenderer(
-                target,
-                try {
-                    target.source.toComponent()
-                } catch (_: StackOverflowError) {
-                    throw RuntimeException("circular reference found in ${target.source.id}")
+            val original = try {
+                target.source.toComponent()
+            } catch (_: StackOverflowError) {
+                throw RuntimeException("circular reference found in ${target.source.id}")
+            }
+            ImageRenderer(target, original).also { renderer ->
+                if (layout.animation.location.size == 1 && layout.align == LayoutAlign.LEFT &&
+                    layout.offset == LayoutOffset.LEFT) {
+                    target.progressRenderer(original, imageShader, pixel.y, parent.imageKey, array, negativeSpace) {
+                        parent.newChar
+                    }?.let { progress[renderer] = it }
                 }
-            )
+            }
         }
 
         private val max = image.maxOfOrNull {

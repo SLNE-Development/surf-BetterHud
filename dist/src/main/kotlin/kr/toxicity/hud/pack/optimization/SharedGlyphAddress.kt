@@ -48,10 +48,12 @@ internal object SharedGlyphAddress {
                 if (line.trim() != DECODE) continue
                 add("if (id == 0) {")
                 add("int surfSharedOffset = int(floor((pos.x - 0.5 * ui.x + 4096.0) / 8192.0));")
+                add("pos.x -= float(surfSharedOffset) * $STRIDE.0;")
                 add("switch (surfSharedOffset) {")
                 for (placement in placements.sortedBy { it.index }) {
                     require(placement.shaderId in 1 until (1 shl HUD_MAX_BIT))
-                    add("case ${placement.index}: id = ${placement.shaderId}; pos.x -= ${advance(placement.index)}.0; pos.y += ${placement.y}.0; break;")
+                    require(placement.index in 1..MAX_LIMIT)
+                    add("case ${placement.index}: id = ${placement.shaderId}; pos.y += ${placement.y}.0; break;")
                 }
                 add("default: vertexColor.a = 0.0; break;")
                 add("}")

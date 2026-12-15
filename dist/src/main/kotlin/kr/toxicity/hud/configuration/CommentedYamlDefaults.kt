@@ -31,6 +31,29 @@ internal object CommentedYamlDefaults {
         return Yaml(SafeConstructor(loader), Representer(dumper), dumper, loader)
     }
 
+    /** Moves only explicit legacy Surf keys. Reject a split that changes either document's values. */
+    fun splitSurf(original: String, defaults: String): Pair<String, String?> {
+        val keys = values(defaults).keys.filterIsInstance<String>().toSet() - "pack-optimizations"
+        val before = values(original)
+        if (before.keys.none { it in keys }) return original to null
+        val yaml = parser()
+        val root = yaml.compose(StringReader(original)) as MappingNode
+        val (surf, standard) = root.value.partition {
+            val key = it.keyNode
+            key is ScalarNode && key.tag == Tag.STR && key.value in keys
+        }
+        fun serialize(nodes: List<NodeTuple>, expected: Map<*, *>): String {
+            root.value = nodes
+            val writer = StringWriter()
+            yaml.serialize(root, writer)
+            val text = writer.toString()
+            check(values(text) == expected) { "Cannot migrate Surf settings without changing YAML values." }
+            return text
+        }
+        return serialize(standard, before.filterKeys { it !in keys }) to
+            serialize(surf, before.filterKeys { it in keys })
+    }
+
     private fun values(text: String): Map<*, *> {
         val loaded = Yaml(SafeConstructor(LoaderOptions())).load<Any?>(text)
         return when (loaded) {

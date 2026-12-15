@@ -2,6 +2,7 @@ package kr.toxicity.hud.manager
 
 import kr.toxicity.hud.api.manager.ShaderManager
 import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
+import kr.toxicity.hud.animation.smooth.SmoothProgressShader
 import kr.toxicity.hud.api.manager.ShaderManager.*
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.configuration.PluginConfiguration
@@ -88,7 +89,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         replaceSet = mutableSetOf()
         constants += shaderConstants
         constants["DEFAULT_OFFSET"] = "${10 + 17 * (ConfigManagerImpl.bossbarResourcePackLine - 1)}"
-        val result = runCatching {
+        try {
             val yaml = PluginConfiguration.SHADER.create()
             barColor = yaml["bar-color"]?.asString()?.let {
                 runCatching {
@@ -134,18 +135,13 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             }
             if (yaml.getAsBoolean("disable-level-text", false)) replaceSet += "HideExp"
             compileShader(resource)
+        } catch (failure: Exception) {
+            throw IllegalStateException("Unable to generate BetterHud shaders: ${failure.message}", failure)
         }
-        // Shared fonts require their matching vertex decoder; do not publish a partial pack.
-        if (ConfigManagerImpl.shareUnicodeGlyphs || SmoothEntryRendering.hasProfiles) result.getOrThrow()
-        else result.handleFailure(info) { "Unable to load shader.yml" }
     }
 
     private fun compileShader(resource: GlobalResource) {
-        if (ConfigManagerImpl.shareUnicodeGlyphs || SmoothEntryRendering.hasProfiles) {
-            require(hudShaders.size < (1 shl HUD_MAX_BIT)) {
-                "Too many HUD shader IDs for shared Unicode/smooth rendering. Reduce the smooth popup allowlist."
-            }
-        }
+        require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs: ${hudShaders.size}" }
         compiledLayout = hudShaders.entries.foldIndexed(arrayListOf()) { index, arr, entry ->
             val shader = entry.key
             val id = index + 1
@@ -153,6 +149,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             if (shader.property > 0) arr.add("    property = ${shader.property};")
             if (shader.opacity < 1.0) arr.add("    opacity = ${shader.opacity.toFloat()};")
             if (shader.smoothEntry != 0) arr.add("    surfSmoothEntry(${shader.smoothEntry}, pos, opacity);")
+            if (shader.progressCenter != Int.MIN_VALUE) arr.add("    surfProgress(pos.x, ${shader.progressCenter}.0);")
             val static = shader.renderScale.scale.staticScale
             fun applyScale(offset: Int, scale: Double, pos: String) {
                 if (scale != 1.0 || static) {
@@ -173,8 +170,9 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         }
         SharedTextRendering.compile(resource)
         SmoothEntryRendering.compile(resource)
+        val progress = hudShaders.keys.any { it.progressCenter != Int.MIN_VALUE }
         for (overlay in PackOverlay.entries) {
-            loadShaders(overlay).forEach { (key, byte) ->
+            loadShaders(overlay, progress).forEach { (key, byte) ->
                 val path = resource.core + key
                 PackGenerator.addTask(listOf(overlay.overlayName) + path) {
                     byte
@@ -185,11 +183,16 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         hudShaders.clear()
     }
 
-    private fun loadShaders(overlay: PackOverlay): List<Pair<String, ByteArray>> {
+    private fun loadShaders(overlay: PackOverlay, progress: Boolean): List<Pair<String, ByteArray>> {
         val shaders = ShaderType.entries.map {
             val lines = it.lines(overlay.overlayName)
-            it to if (it == ShaderType.TEXT_VERTEX)
-                SmoothEntryRendering.patchVertex(SharedTextRendering.patchVertex(lines)) else lines
+            it to when (it) {
+                ShaderType.TEXT_VERTEX -> {
+                    val patched = SmoothEntryRendering.patchVertex(SharedTextRendering.patchVertex(lines))
+                    if (progress) SmoothProgressShader.vertex(patched, SmoothEntryRendering.progressTicks) else patched
+                }
+                ShaderType.TEXT_FRAGMENT -> if (progress) SmoothProgressShader.fragment(lines) else lines
+            }
         }
         return shaders.map { (key, args) ->
             val tagSupplier = (tagSupplierMap[key] ?: EMPTY_SUPPLIER).get()
@@ -201,29 +204,32 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
                         if (replaceSet.contains(get.substring(2))) s = s.substring(get.length)
                     }
                     if (s.isEmpty()) return@write
-                    val tagMatcher = tagPattern.matcher(s)
-                    if (tagMatcher.find()) {
+                    val tagMatcher = tagPattern.matcher(s.substringBefore("//").trim())
+                    if (tagMatcher.matches()) {
                         val group = tagMatcher.group("name")
                         (tagBuilders[group]?.invoke() ?: tagSupplier[group])?.let {
                             it.forEach apply@ { methodString ->
-                                if (methodString.isEmpty() || methodString.startsWith("//")) return@apply
-                                val appendEnter = methodString.first() == '#'
+                                if (methodString.isBlank() || methodString.trimStart().startsWith("//")) return@apply
+                                val appendEnter = methodString.trimStart().startsWith('#') ||
+                                    "//" in methodString || ConfigManagerImpl.surf.enabled && group == "CreateLayout"
                                 if (appendEnter && (isEmpty() || last() != '\n')) append('\n')
-                                append(methodString.replace("  ", ""))
+                                append(if (group == "CreateLayout" && !appendEnter) methodString.trimStart() else methodString)
                                 if (appendEnter) append('\n')
                             }
                             return@write
                         }
                     }
-                    var tr = s.trim()
+                    var tr = s.substringBefore("//").trim()
                     if (tr.isNotEmpty()) {
                         if (isNotEmpty() && tr.first() == '#') {
                             if (last() != '\n') tr = '\n' + tr
                             tr += '\n'
                         }
-                        append(tr.substringBeforeLast("//"))
+                        append(tr)
                     }
                 }
+            }.also { source ->
+                validateShaderSource("${overlay.overlayName}/text.${key.extension}", source)
             }.toByteArray()
             "${overlay.shaderCoreName}.${key.extension}" to bytes
         }
@@ -231,4 +237,14 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
 
     override fun end() {
     }
+}
+
+private val unresolvedTag = Regex("#(?:CreateConstant|CreateLayout|GenerateOtherDefinedMethod|GenerateOtherMainMethod)\\b")
+
+internal fun validateShaderSource(path: String, source: String) {
+    require(source.startsWith("#version ") && Regex("\\bvoid\\s+main\\s*\\(").containsMatchIn(source)) {
+        "Missing GLSL version or main function in $path"
+    }
+    val tag = unresolvedTag.find(source)
+    require(tag == null) { "Unresolved shader tag ${tag?.value} in $path" }
 }

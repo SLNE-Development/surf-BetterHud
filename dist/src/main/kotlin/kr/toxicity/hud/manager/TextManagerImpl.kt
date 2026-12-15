@@ -170,27 +170,18 @@ object TextManagerImpl : BetterHudManager, TextManager {
         textKeyMap[shaderGroup] = key
     }
 
-    private lateinit var unifont: List<Pair<Int, ByteArray>>
+    private val unifont by lazy {
+        val hex = HexFormat.of()
+        BOOTSTRAP.resource("unifont.hex").ifNull { "unifont.hex not found." }.bufferedReader().useLines { lines ->
+            lines.map { line ->
+                val split = line.indexOf(':')
+                line.substring(0, split).toInt(16) to hex.parseHex(line, split + 1, line.length)
+            }.toList()
+        }
+    }
 
     override fun start() {
         loadDefaultBitmap()
-        unifont = InputStreamReader(BOOTSTRAP.resource("unifont.hex").ifNull { "unifont.hex not found." }).buffered().use {
-            fun String.toBitmap(): ByteArray {
-                val byteArray = ByteArray(length * 4)
-                var t = 0
-                forEach { c ->
-                    val char = c.digitToInt(16)
-                    for (i in (0..<4).reversed()) {
-                        byteArray[t++] = ((char shr i) and 1).toByte()
-                    }
-                }
-                return byteArray
-            }
-            it.readLines().map { s ->
-                val split = s.split(':')
-                split[0].toInt(16) to split[1].toBitmap()
-            }
-        }
         InputStreamReader(BOOTSTRAP.resource("translatable.json").ifNull { "translatable.json not found." }).buffered().use {
             parseJson(it).asJsonObject.entrySet().forEach { e ->
                 val map = HashMap<String, String>()
@@ -232,7 +223,8 @@ object TextManagerImpl : BetterHudManager, TextManager {
 
 
     override fun preReload() {
-        SharedTextRendering.reset(ConfigManagerImpl.shareUnicodeGlyphs, ConfigManagerImpl.sharedUnicodeAddressLimit, ConfigManagerImpl.shareUnicodeBackgrounds)
+        val settings = ConfigManagerImpl.surf
+        SharedTextRendering.reset(settings.shareUnicodeGlyphs, settings.sharedUnicodeAddressLimit, settings.shareUnicodeBackgrounds)
         fontIndex = 0
         textMap.clear()
         textWidthMap.clear()
@@ -350,11 +342,11 @@ object TextManagerImpl : BetterHudManager, TextManager {
                 "Unable to load this text: $s in ${file.name}"
             }
         }
-        suppliers.forEachAsync { s ->
-            textMap.putSync("text") {
-                s()
-            }
-        }
+        fun register(supplier: TextSupplier) = textMap.putSync("text") { supplier() }
+        // Shared font IDs hash their providers, including sequentially allocated obfuscated texture names.
+        if (ConfigManagerImpl.surf.shareUnicodeGlyphs && ConfigManagerImpl.resourcePackObfuscation) {
+            suppliers.forEach(::register)
+        } else suppliers.forEachAsync(::register)
     }
 
     private fun loadDefaultBitmap() {
@@ -453,7 +445,7 @@ object TextManagerImpl : BetterHudManager, TextManager {
             unifont.filter {
                 filter(it.first)
             }.forEachAsync {
-                it.second.hexToImage().removeEmptyWidth()?.let { image ->
+                it.second.unifontImage().removeEmptyWidth()?.let { image ->
                     block(CharImage(it.first, image.image))
                 }
             }
@@ -667,7 +659,7 @@ object TextManagerImpl : BetterHudManager, TextManager {
                                 }
                             }.let { page ->
                                 val original = page.toByteArray()
-                                if (ConfigManagerImpl.compactFontPages) FontPagePng.compact(page, original)
+                                if (ConfigManagerImpl.surf.compactFontPages) FontPagePng.compact(page, original)
                                 else original
                             }
                         }

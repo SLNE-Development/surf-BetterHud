@@ -25,10 +25,12 @@ object MinecraftManager : BetterHudManager {
     override val supportExternalPacks: Boolean = false
 
     private val assetsMap = Collections.synchronizedSet(HashSet<MinecraftAsset>())
+    private var sharedAssets = emptyList<MinecraftAsset>()
 
     fun applyAll(layout: TextLayout, intGetter: () -> Int): IntKeyMap<ImageTextScale> {
         val map = intKeyMapOf<ImageTextScale>()
-        assetsMap.forEach {
+        val assets = if (ConfigManagerImpl.surf.shareUnicodeGlyphs) sharedAssets else assetsMap
+        assets.forEach {
             map[intGetter()] = it.toCharWidth(layout)
         }
         return map
@@ -132,6 +134,8 @@ object MinecraftManager : BetterHudManager {
                 "Unable to load minecraft default textures."
             }
         } else assetsMap.clear()
+        // Shared font IDs include the assigned image codepoints. Worker completion order must not affect them.
+        sharedAssets = assetsMap.sortedBy { it.namespace }
     }
 
     override fun end() {

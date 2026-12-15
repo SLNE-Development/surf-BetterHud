@@ -37,27 +37,3 @@ minecraft-jar-version: bukkit #1.21, 1.20.4, etc.
 remove-default-hotbar: false
 disable-legacy-offset: true
 merge-with-external-resources: true
-# Opt-in pack optimizations; test both plugin versions with the final merged pack before enabling.
-deduplicate-font-textures: false
-deduplicate-font-providers: false
-compact-font-pages: false
-# Shared Unicode changes the renderer and shaders. Use the same setting on all servers
-# and rebuild the client resource pack. Set share-unicode-glyphs: false in individual
-# text layouts containing unusually wide text or custom shader/decoration behavior.
-share-unicode-glyphs: false
-# Must match on the generator and every renderer. Higher values allow more shared
-# placements, but reduce fractional coordinate precision. Rebuild the pack after changing.
-shared-unicode-address-limit: 128 # 1..512; try 256 before 512
-# Share the text of layouts with a background; background glyphs keep their legacy renderer.
-# Requires matching settings and a rebuilt resource pack, just like shared Unicode itself.
-share-unicode-backgrounds: false
-
-# Optional pack-only font subsetting. Unknown or unrestricted dynamic text keeps the full font.
-subset-static-text: false
-character-sets:
-  numbers:
-    characters: '0123456789.,:+-/%×∞ ()[]|—–'
-# No dynamic placeholder is restricted by default. Only assign sets with a guaranteed output alphabet.
-# Keys use the exact BetterHud placeholder expression without brackets; * is a wildcard.
-# Example: 'number:score': [numbers]
-placeholder-character-sets: {}

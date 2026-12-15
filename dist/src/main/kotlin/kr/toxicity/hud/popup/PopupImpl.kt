@@ -20,7 +20,6 @@ import kr.toxicity.hud.placeholder.PlaceholderSource
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.util.*
 import java.util.*
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class PopupImpl(
@@ -154,10 +153,8 @@ class PopupImpl(
         val key = reason.key
         val buildCondition = conditions build reason
         if (!buildCondition(player)) return null
-        val elapsed = AtomicInteger()
-        val cond = {
-            (duration <= 0 || elapsed.incrementAndGet() < duration) && buildCondition(player)
-        }
+        val lifetime = PopupLifetime(duration)
+        val cond = { lifetime.advance() && buildCondition(player) }
         val value = index?.invoke(reason)?.invoke(player) ?: -1
         lateinit var handle: AttachedUpdater
         val iterator = PopupIteratorImpl(
@@ -192,13 +189,14 @@ class PopupImpl(
                 val current = attached.get()
                 if (current == null) {
                     // A concurrent show can refresh a claimed key while its iterator is attaching.
-                    if (iterator.markedAsRemoval()) return false
-                    elapsed.set(0)
-                    return !iterator.markedAsRemoval()
+                    return !iterator.markedAsRemoval() && lifetime.refresh() && !iterator.markedAsRemoval()
                 }
-                return PopupGroupRegistry.update(groups, group, current, iterator) {
-                    elapsed.set(0)
+                var refreshed = false
+                val active = PopupGroupRegistry.update(groups, group, current, iterator) {
+                    refreshed = lifetime.refresh()
                 }
+                if (active && !refreshed) iterator.remove()
+                return active && refreshed
             }
 
             override fun remove() {

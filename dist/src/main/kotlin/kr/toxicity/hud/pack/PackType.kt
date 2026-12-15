@@ -38,7 +38,7 @@ enum class PackType {
             val completed = AtomicInteger()
             byteMap.entries.forEachAsync { (path, bytes) ->
                 val target = path.toFile()
-                if (!PackFileContent.matches(target.toPath(), bytes)) {
+                if (!ConfigManagerImpl.surf.enabled || !PackFileContent.matches(target.toPath(), bytes)) {
                     target.outputStream().buffered().use { it.write(bytes) }
                 }
                 completed.incrementAndGet()
@@ -46,7 +46,7 @@ enum class PackType {
             check(completed.get() == byteMap.size) { "Resource pack folder write did not complete." }
             if (ConfigManagerImpl.clearBuildFolder) pathMap.entries
                 .asSequence()
-                .filter { (key, _) ->  !key.startsWith("assets/${ConfigManagerImpl.namespace}") }
+                .filter { (key, _) -> shouldClean(key, ConfigManagerImpl.namespace) }
                 .forEach { (_, value) -> value.delete() }
             info("File packed: ${byteMap.values.sumOf { it.size.toLong() }.mbFormat()}")
             return file
@@ -56,12 +56,13 @@ enum class PackType {
         override fun generate(byteMap: Map<String, ByteArray>): File {
             require(byteMap.containsKey("pack.mcmeta")) { "Incomplete resource pack." }
             val file = File(DATA_FOLDER.parentFile, "${ConfigManagerImpl.buildFolderLocation}.zip")
+            val deterministic = ConfigManagerImpl.surf.enabled
             val cache = PackBuildCache(DATA_FOLDER.subFolder(".cache").toPath().resolve("pack-build-v1.txt"),
-                file.toPath(), byteMap, ConfigManagerImpl.enableProtection)
+                file.toPath(), byteMap, ConfigManagerImpl.enableProtection, deterministic)
             val previousDigest = cache.currentDigest()
             val packUuid = if (previousDigest == null) {
                 invalidateLegacyHash()
-                val digest = PackZipWriter.write(file.toPath(), byteMap, ConfigManagerImpl.enableProtection)
+                val digest = PackZipWriter.write(file.toPath(), byteMap, ConfigManagerImpl.enableProtection, deterministic)
                 info("Zip packed: ${file.length().mbFormat()}")
                 PackUUID.fromDigest(digest).also { uuid ->
                     uuid.save()
@@ -86,6 +87,14 @@ enum class PackType {
     },
     ;
     companion object {
+        private val generatedFont = Regex("surf_(smooth_entry|shared_(offsets|[0-9a-f]{64}))[.]json")
+
+        internal fun shouldClean(path: String, namespace: String): Boolean {
+            val prefix = "assets/$namespace"
+            if (!path.startsWith(prefix)) return true
+            return path.startsWith("$prefix/font/") && generatedFont.matches(path.removePrefix("$prefix/font/"))
+        }
+
         private val decimal = DecimalFormat("#,###.###")
 
         private fun Long.mbFormat(): String {

@@ -4,13 +4,16 @@ package kr.toxicity.hud.animation.smooth
  * One state per popup instance and layout, shared across its stack positions.
  * Only the existing HUD render worker accesses it. No task, timer or player map.
  */
-internal class SmoothEntryState(private val duration: Int, private val delay: Int) {
+internal class SmoothEntryState(private val duration: Int, private val delay: Int, stack: SmoothStack? = null) {
     companion object {
         const val LEGACY = -1
         const val FINISHED = -2
         const val SETTLE_GRACE = 5
     }
 
+    private val motion = stack?.Motion()
+    var moving: SmoothStack.Motion? = null
+        private set
     private val time = ShaderAnimationTime(SmoothEntryEncoding.PERIOD, 205)
     private var mode = 0 // 0: not started, 1: smooth, LEGACY/FINISHED: terminal
     private var start = 0L
@@ -36,9 +39,9 @@ internal class SmoothEntryState(private val duration: Int, private val delay: In
         require(duration in 1..200 && delay in 0..5)
     }
 
-    fun select(frame: Long, clock: () -> ClientShaderClock.Reading?): Int {
-        if (mode == LEGACY || mode == FINISHED) return mode
-        if (mode == 0 && frame >= duration) {
+    fun select(frame: Long, slot: Int = 0, clock: () -> ClientShaderClock.Reading?): Int {
+        if (mode == LEGACY || mode == FINISHED && motion == null) return mode
+        if (mode == 0 && frame >= duration && motion == null) {
             mode = FINISHED
             return mode
         }
@@ -55,13 +58,14 @@ internal class SmoothEntryState(private val duration: Int, private val delay: In
             return fallback()
         }
         lastTime = now
+        moving = motion?.takeIf { it.update(slot, now, delay, start, duration) }
         val stamp = time.stamp(start, now, duration + SETTLE_GRACE)
-        if (stamp == time.settled) {
+        if (stamp == time.settled && moving == null) {
             // Use the ordinary final frame, not a cyclic timestamp that can replay.
             mode = FINISHED
             return mode
         }
-        return stamp
+        return if (stamp == time.settled) FINISHED else stamp
     }
 
     fun fallback(): Int {

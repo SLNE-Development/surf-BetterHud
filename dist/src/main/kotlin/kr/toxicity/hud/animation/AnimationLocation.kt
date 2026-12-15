@@ -9,6 +9,19 @@ data class AnimationLocation(
     val type: AnimationType,
     val location: List<PixelLocation>
 ) {
+    internal data class Sample(val x: Double, val y: Double, val opacity: Double)
+
+    private var equation: EquationTriple? = null
+
+    /** Fractional positions avoid a stationary frame every other tick on a half-pixel slope. */
+    internal fun samples(): List<Sample> {
+        val curve = equation
+        return location.mapIndexed { i, point ->
+            if (curve == null || i == location.lastIndex) Sample(point.x.toDouble(), point.y.toDouble(), point.opacity)
+            else Sample(curve.x evaluate i.toDouble(), curve.y evaluate i.toDouble(), point.opacity)
+        }
+    }
+
     companion object {
         val zero = AnimationLocation(AnimationType.LOOP, listOf(PixelLocation.zero))
     }
@@ -26,7 +39,9 @@ data class AnimationLocation(
                 imageEquation.opacity evaluate d
             )
         }
-    )
+    ) {
+        equation = imageEquation
+    }
 
     constructor(section: YamlObject): this(
         section.getAsAnimationType("type"),

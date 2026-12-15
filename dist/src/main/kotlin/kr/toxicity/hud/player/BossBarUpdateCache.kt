@@ -11,6 +11,17 @@ internal class BossBarUpdateCache<T : Any, C : Any> {
     private var sentRevision = -1L
     private var sentComponent: T? = null
     private var sentColor: C? = null
+    private var raw: T? = null
+    private var compacted: T? = null
+
+    /** Only immutable input trees may be reused. Packet invalidation still requires a new send. */
+    fun compact(component: T, transform: (T) -> T): T {
+        if (raw == component) return checkNotNull(compacted)
+        val result = transform(component)
+        raw = component
+        compacted = result
+        return result
+    }
 
     fun revision(): Long = revision.get()
 
