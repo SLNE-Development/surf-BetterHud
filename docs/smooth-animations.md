@@ -8,17 +8,18 @@ A settled payload replaces a moving one on a normal HUD update to avoid replay a
 ## Collect-All setup
 
 Use the same plugin, layouts, `smooth-animation.yml` and `surf.yml` on the generator and runtime.
-Rebuild the client pack after changing the allowlists, transition durations, layouts or shader templates.
-Do not mix this build with an upstream BetterHud pack. The defaults leave animation disabled.
+Rebuild the client pack after changing the exclusions, transition durations, layouts or shader templates.
+Do not mix this build with an upstream BetterHud pack. All eligible layouts are animated by default.
+An existing `enabled: false` still disables both categories. Remove the obsolete `popups` and
+`progress-images` keys. Their lists are ignored so that previously selected IDs stay animated.
+Exclusions match popup IDs and image IDs independently. For example, `excluded-popups: ['hns_*']`
+skips Hide and Seek popups. Use `['*']` to skip an entire category.
 
 ```yaml
 enabled: true
-popups:
-  - collectall_collect_*
-  - collectall_milestone
+excluded-popups: []
+excluded-progress-images: []
 stack-duration-ticks: 5
-progress-images:
-  - collectall_compact_*_fill
 progress-duration-ticks: 5
 presentation-delay-ticks: 1
 observe-client-clock: true
@@ -35,7 +36,7 @@ ports the 26.3 text shaders to 26.4 and merges the camera guard and depth fix. K
 
 1. Replace the BetterHud JAR on the generator and event server. Keep the existing event
    layouts and assets. Generate the Nexo pack, run the Surf builder and load its final ZIP.
-2. Check for four registered popup profiles with `stack=true` and three 60-pixel progress bars.
+2. Check for the four Collect-All popup profiles with `stack=true` and three 60-pixel progress bars.
    After joining, wait for `Smooth clock: session ... ready` (two consistent time samples).
 3. Use `/collecthud showcase` if the event build provides it. Otherwise collect four new
    items in under three seconds to push the stack. Check mob, advancement and milestone
@@ -54,13 +55,13 @@ ports the 26.3 text shaders to 26.4 and merges the camera guard and depth fix. K
   matches the ordinary renderer. A pair of opposite space advances encodes a start tick
   modulo 1200 at stride 2048. Smooth glyphs use separate shader IDs. Shared Unicode retains
   its ID-zero address space for other text.
-- Popup selection requires 2–201 samples, left layout alignment and offset, no heads,
-  outline, special properties, stacked images, negative text spacing or render scaling.
-  There are at most 16 profiles. Clock invalidation, unsupported component styles, unsafe
+- Popup selection requires 2–201 samples and excludes heads, special properties, stacked
+  images, negative text spacing and render scaling. Bounds include alignment and offset.
+  Clock invalidation, unsupported component styles, unsafe
   geometry and unsupported update intervals select discrete rendering.
 - For a horizontal or vertical stack spanning up to 127 pixels with a common GUI anchor
   and opacity, a reversed marker encodes movement start. RGB carries entry age, signed
-  displacement and the original tint index. Unlisted colors retain entry animation without
+  displacement and the original tint index. Outlines and unlisted colors retain entry animation without
   the slide. A new target starts at the current interpolated position. Set
   `stack-duration-ticks: 0` to disable movement.
 - Progress uses a full-width white left-split listener image in a static left/left layout,

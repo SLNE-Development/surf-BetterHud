@@ -9,17 +9,17 @@ import net.kyori.adventure.text.format.TextDecoration
 import kotlin.math.abs
 
 /**
- * Conservative guard for the left/left layout path. Only our smooth font
+ * Checks the aligned position relative to the bossbar center. Only smooth font
  * definitions may draw vertices at the extra horizontal address; the regular
  * space font may advance the cursor but cannot draw text.
  */
 internal object SmoothEntrySafety {
-    fun isSafe(value: PixelComponent, ownedFonts: Set<Key>, spaceFont: Key): Boolean {
+    fun isSafe(value: PixelComponent, ownedFonts: Set<Key>, spaceFont: Key, x: Long = value.pixel.toLong()): Boolean {
         val width = value.component.width
         if (width < 0) return false
         // The assembled bossbar starts at -1. Leave a margin for glyph overhang,
         // GUI rounding and shadow geometry outside the measured logical width.
-        val bounds = abs(value.pixel.toLong() - 1) + width + 16
+        val bounds = abs(x - 1) + width + 16
         if (bounds > SmoothEntryEncoding.SAFE_X) return false
         var shifts = 0L
         fun visit(node: Component, inherited: Key): Boolean {

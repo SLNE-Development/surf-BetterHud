@@ -175,8 +175,8 @@ class PopupLayout(
                 val result = providers.map { it(player) }
                 Runner {
                     val container = LayoutComponentContainer(layout.offset, layout.align, max)
-                    if (container.appendRenderedChecked(result, frameSupplier()) {
-                        SmoothEntrySafety.isSafe(it, fonts, SPACE_KEY)
+                    if (container.appendRenderedChecked(result, frameSupplier()) { component, x ->
+                        SmoothEntrySafety.isSafe(component, fonts, SPACE_KEY, x)
                     }) container.build() else null
                 }
             }

@@ -2,6 +2,9 @@ package kr.toxicity.hud.animation.smooth
 
 import kr.toxicity.hud.api.component.PixelComponent
 import kr.toxicity.hud.api.component.WidthComponent
+import kr.toxicity.hud.component.LayoutComponentContainer
+import kr.toxicity.hud.layout.enums.LayoutAlign
+import kr.toxicity.hud.layout.enums.LayoutOffset
 import kr.toxicity.hud.animation.AnimationLocation.Sample
 import kr.toxicity.hud.util.CENTER_SPACE_CODEPOINT
 import kr.toxicity.hud.util.parseChar
@@ -51,6 +54,22 @@ class SmoothEntryShaderTest {
                 assertEquals(TextDecoration.State.FALSE, marker.decoration(it))
             }
         }
+    }
+
+    @Test
+    fun safetyCheckUsesTheSameAlignedPositionAsTheDiscreteLayout() {
+        val own = Key.key("hud", "smooth")
+        val space = Key.key("hud", "space")
+        val component = PixelComponent(WidthComponent(Component.text().font(own).content("Hi"), 20), 0)
+        val renderers = listOf<(Long) -> PixelComponent>({ component })
+        fun checked(offset: LayoutOffset, align: LayoutAlign) =
+            LayoutComponentContainer(offset, align, 1600).appendRenderedChecked(renderers, 0) { value, x ->
+                SmoothEntrySafety.isSafe(value, setOf(own), space, x)
+            }
+        assertTrue(checked(LayoutOffset.CENTER, LayoutAlign.CENTER))
+        assertTrue(checked(LayoutOffset.RIGHT, LayoutAlign.RIGHT))
+        assertFalse(checked(LayoutOffset.LEFT, LayoutAlign.RIGHT))
+        assertFalse(checked(LayoutOffset.CENTER, LayoutAlign.LEFT))
     }
 
     @Test

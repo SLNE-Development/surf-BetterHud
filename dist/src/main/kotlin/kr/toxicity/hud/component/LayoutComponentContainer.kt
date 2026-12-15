@@ -14,12 +14,19 @@ class LayoutComponentContainer(
 ) {
     private var comp = EMPTY_WIDTH_COMPONENT
 
-    private fun append(other: PixelComponent) {
-        val move = when (align) {
-            LayoutAlign.LEFT -> 0
-            LayoutAlign.CENTER -> (max - other.component.width) / 2
-            LayoutAlign.RIGHT -> max - other.component.width
-        }
+    private val origin = when (offset) {
+        LayoutOffset.LEFT -> 0
+        LayoutOffset.CENTER -> -max / 2
+        LayoutOffset.RIGHT -> -max
+    }
+
+    private fun alignment(width: Int) = when (align) {
+        LayoutAlign.LEFT -> 0
+        LayoutAlign.CENTER -> (max - width) / 2
+        LayoutAlign.RIGHT -> max - width
+    }
+
+    private fun append(other: PixelComponent, move: Int = alignment(other.component.width)) {
         comp += (other.pixel + move).toSpaceComponent() + other.component + (-other.pixel - other.component.width - move).toSpaceComponent()
     }
 
@@ -39,20 +46,15 @@ class LayoutComponentContainer(
 
     /** Validate smooth-only geometry/fonts before publishing an addressed layout. */
     internal fun appendRenderedChecked(renderers: List<(Long) -> PixelComponent>, frame: Long,
-                                       check: (PixelComponent) -> Boolean): Boolean {
+                                       check: (PixelComponent, Long) -> Boolean): Boolean {
         for (renderer in renderers) {
             val component = renderer(frame)
-            if (!check(component)) return false
-            append(component)
+            val move = alignment(component.component.width)
+            if (!check(component, component.pixel.toLong() + origin + move)) return false
+            append(component, move)
         }
         return true
     }
 
-    fun build(): WidthComponent {
-        return when (offset) {
-            LayoutOffset.LEFT -> 0
-            LayoutOffset.CENTER -> -max / 2
-            LayoutOffset.RIGHT -> -max
-        }.toSpaceComponent() + comp
-    }
+    fun build(): WidthComponent = origin.toSpaceComponent() + comp
 }
