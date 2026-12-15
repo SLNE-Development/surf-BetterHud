@@ -9,3 +9,18 @@ The fork creates [surf.yml](../common-resources/surf.yml) beside BetterHud's `co
 1. Set `pack-optimizations: false` in `surf.yml` on the generator and every server. Reload or restart. This disables the Surf font passes, shared text renderer, shader decoder and fixed ZIP timestamps. Atomic writes and archive integrity checks remain active.
 2. Regenerate and redistribute the final merged resource pack, or restore a known compatible pack. With folder output use a fresh destination to avoid unrelated leftovers, especially with `clear-build-folder: false`.
 3. Use the matching pack on all clients before returning to upstream BetterHud. The fork's runtime optimizations work in either mode.
+
+## Nexo pack imports
+
+Use one import path. With `merge-with-external-resources: true`, BetterHud supplies the
+generated ZIP to Nexo during `NexoPrePackGenerateEvent`. Set `build-folder-location: BetterHud/build`
+and `pack-type: zip` in BetterHud's `config.yml`. Keep Nexo's external imports enabled for other packs.
+
+When migrating, stop the generator and move the old `Nexo/pack/external_packs/betterhud.zip`
+outside Nexo's import folder before regenerating. Changing the output path leaves the old ZIP
+in place. Check the fresh Nexo ZIP before distribution. For this event pack each HUD font
+should contain one provider block followed by a single `surf:shift` reference.
+
+The separate surf-resourcepack-builder project checks older exports automatically during
+`stage-dir`, independently of `surf.yml`. A positive cleanup count warrants checking the
+generator for a second import.

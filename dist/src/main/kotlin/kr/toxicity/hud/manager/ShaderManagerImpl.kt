@@ -87,7 +87,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         replaceSet = mutableSetOf()
         constants += shaderConstants
         constants["DEFAULT_OFFSET"] = "${10 + 17 * (ConfigManagerImpl.bossbarResourcePackLine - 1)}"
-        val result = runCatching {
+        try {
             val yaml = PluginConfiguration.SHADER.create()
             barColor = yaml["bar-color"]?.asString()?.let {
                 runCatching {
@@ -133,16 +133,13 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             }
             if (yaml.getAsBoolean("disable-level-text", false)) replaceSet += "HideExp"
             compileShader(resource)
+        } catch (failure: Exception) {
+            throw IllegalStateException("Unable to generate BetterHud shaders: ${failure.message}", failure)
         }
-        // Shared fonts require their matching vertex decoder; do not publish a partial pack.
-        if (ConfigManagerImpl.surf.shareUnicodeGlyphs) result.getOrThrow()
-        else result.handleFailure(info) { "Unable to load shader.yml" }
     }
 
     private fun compileShader(resource: GlobalResource) {
-        if (ConfigManagerImpl.surf.shareUnicodeGlyphs) {
-            require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs for shared Unicode rendering." }
-        }
+        require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs: ${hudShaders.size}" }
         compiledLayout = hudShaders.entries.foldIndexed(arrayListOf()) { index, arr, entry ->
             val shader = entry.key
             val id = index + 1
@@ -195,29 +192,32 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
                         if (replaceSet.contains(get.substring(2))) s = s.substring(get.length)
                     }
                     if (s.isEmpty()) return@write
-                    val tagMatcher = tagPattern.matcher(s)
-                    if (tagMatcher.find()) {
+                    val tagMatcher = tagPattern.matcher(s.substringBefore("//").trim())
+                    if (tagMatcher.matches()) {
                         val group = tagMatcher.group("name")
                         (tagBuilders[group]?.invoke() ?: tagSupplier[group])?.let {
                             it.forEach apply@ { methodString ->
-                                if (methodString.isEmpty() || methodString.startsWith("//")) return@apply
-                                val appendEnter = methodString.first() == '#'
+                                if (methodString.isBlank() || methodString.trimStart().startsWith("//")) return@apply
+                                val appendEnter = methodString.trimStart().startsWith('#') ||
+                                    "//" in methodString || ConfigManagerImpl.surf.enabled && group == "CreateLayout"
                                 if (appendEnter && (isEmpty() || last() != '\n')) append('\n')
-                                append(methodString.replace("  ", ""))
+                                append(if (group == "CreateLayout" && !appendEnter) methodString.trimStart() else methodString)
                                 if (appendEnter) append('\n')
                             }
                             return@write
                         }
                     }
-                    var tr = s.trim()
+                    var tr = s.substringBefore("//").trim()
                     if (tr.isNotEmpty()) {
                         if (isNotEmpty() && tr.first() == '#') {
                             if (last() != '\n') tr = '\n' + tr
                             tr += '\n'
                         }
-                        append(tr.substringBeforeLast("//"))
+                        append(tr)
                     }
                 }
+            }.also { source ->
+                validateShaderSource("${overlay.overlayName}/text.${key.extension}", source)
             }.toByteArray()
             "${overlay.shaderCoreName}.${key.extension}" to bytes
         }
@@ -225,4 +225,14 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
 
     override fun end() {
     }
+}
+
+private val unresolvedTag = Regex("#(?:CreateConstant|CreateLayout|GenerateOtherDefinedMethod|GenerateOtherMainMethod)\\b")
+
+internal fun validateShaderSource(path: String, source: String) {
+    require(source.startsWith("#version ") && Regex("\\bvoid\\s+main\\s*\\(").containsMatchIn(source)) {
+        "Missing GLSL version or main function in $path"
+    }
+    val tag = unresolvedTag.find(source)
+    require(tag == null) { "Unresolved shader tag ${tag?.value} in $path" }
 }

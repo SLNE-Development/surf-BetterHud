@@ -37,8 +37,12 @@ class NexoCompatibility : Compatibility {
                 when (val result = PLUGIN.reload()) {
                     is ReloadState.Success -> {
                         result.directory()?.let {
-                            addResourcePack(it)
-                            info("Successfully merged with Nexo.")
+                            val output = it.toPath().toAbsolutePath().normalize()
+                            if (output.parent.endsWith("Nexo/pack/external_packs")) {
+                                warn("Nexo may import $output twice. Set build-folder-location to BetterHud/build and move the old output out of external_packs.")
+                            }
+                            if (addResourcePack(it)) info("Successfully merged with Nexo.")
+                            else warn("Nexo rejected the BetterHud resource pack.")
                         }
                     }
                     is ReloadState.OnReload -> {
