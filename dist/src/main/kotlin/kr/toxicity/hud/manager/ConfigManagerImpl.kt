@@ -1,6 +1,8 @@
 package kr.toxicity.hud.manager
 
 import kr.toxicity.hud.api.manager.ConfigManager
+import kr.toxicity.hud.animation.smooth.SmoothClockObserver
+import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
 import kr.toxicity.hud.api.manager.ConfigManager.DebugLevel
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.api.version.MinecraftVersion
@@ -120,6 +122,8 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
     }
 
     override fun preReload() {
+        SmoothClockObserver.disable()
+        SmoothEntryRendering.reset()
         EncodeManager.reset()
         surf = SurfPackSettings.load(PluginConfiguration.loadSurf()) { warn(it) }
         runCatching {
@@ -217,6 +221,9 @@ object ConfigManagerImpl : BetterHudManager, ConfigManager {
             removeDefaultHotbar = yaml.getAsBoolean("remove-default-hotbar", false)
             disableLegacyOffset = yaml.getAsBoolean("disable-legacy-offset", false)
             mergeWithExternalResources = yaml.getAsBoolean("merge-with-external-resources", true)
+            val smooth = PluginConfiguration.SMOOTH_ANIMATION.create()
+            SmoothEntryRendering.configure(smooth)
+            SmoothClockObserver.configure(smooth)
         }.handleFailure {
             "Unable to load config.yml"
         }

@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    # Feature-branch workflow_dispatch must not replace the tested surf release.
+    if: github.ref == 'refs/heads/surf'
     uses: SLNE-Development/surf-workflows/.github/workflows/build-publish-release-gradle.yml@master
     with:
       modules: "BetterHud-bukkit-*.jar"

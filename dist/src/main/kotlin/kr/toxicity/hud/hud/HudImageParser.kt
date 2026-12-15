@@ -1,5 +1,6 @@
 package kr.toxicity.hud.hud
 
+import kr.toxicity.hud.animation.smooth.progressRenderer
 import kr.toxicity.hud.api.component.PixelComponent
 import kr.toxicity.hud.api.component.WidthComponent
 import kr.toxicity.hud.api.player.HudPlayer
@@ -15,7 +16,7 @@ import kr.toxicity.hud.util.*
 import net.kyori.adventure.text.Component
 import kotlin.math.roundToInt
 
-class HudImageParser(parent: HudImpl, private val imageLayout: ImageLayout, gui: GuiLocation, pixel: PixelLocation) : HudSubParser {
+class HudImageParser(parent: HudImpl, private val imageLayout: ImageLayout, gui: GuiLocation, pixel: PixelLocation, allowProgress: Boolean = false) : HudSubParser {
 
     private val chars = run {
         val finalPixel = imageLayout.location + pixel
@@ -67,15 +68,19 @@ class HudImageParser(parent: HudImpl, private val imageLayout: ImageLayout, gui:
                 it.key to it.value.toComponent()
             })
         }
-        val renderer = ImageRenderer(
-            imageLayout,
-            try {
-                imageLayout.source.toComponent()
-            } catch (_: StackOverflowError) {
-                throw RuntimeException("circular reference found in ${imageLayout.source.id}")
-            }
-        )
-        renderer.max() to renderer.render(UpdateEvent.EMPTY)
+        val original = try {
+            imageLayout.source.toComponent()
+        } catch (_: StackOverflowError) {
+            throw RuntimeException("circular reference found in ${imageLayout.source.id}")
+        }
+        val progress = if (allowProgress) imageLayout.progressRenderer(
+            original, shader, finalPixel.y.coerceIn(-HUD_ADD_HEIGHT, HUD_ADD_HEIGHT),
+            parent.imageKey, checkNotNull(parent.jsonArray), negativeSpace
+        ) { parent.newChar } else null
+        val render: (HudPlayer) -> (Long) -> PixelComponent = if (progress != null) {
+            { player -> progress.bind(UpdateEvent.EMPTY, player) }
+        } else ImageRenderer(imageLayout, original).render(UpdateEvent.EMPTY)
+        original.max to render
     }
 
     val max = chars.first

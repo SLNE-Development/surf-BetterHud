@@ -1,6 +1,8 @@
 package kr.toxicity.hud.manager
 
 import kr.toxicity.hud.api.manager.ShaderManager
+import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
+import kr.toxicity.hud.animation.smooth.SmoothProgressShader
 import kr.toxicity.hud.api.manager.ShaderManager.*
 import kr.toxicity.hud.api.plugin.ReloadInfo
 import kr.toxicity.hud.configuration.PluginConfiguration
@@ -146,6 +148,8 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             arr.add("case ${id}:")
             if (shader.property > 0) arr.add("    property = ${shader.property};")
             if (shader.opacity < 1.0) arr.add("    opacity = ${shader.opacity.toFloat()};")
+            if (shader.smoothEntry != 0) arr.add("    surfSmoothEntry(${shader.smoothEntry}, pos, opacity);")
+            if (shader.progressCenter != Int.MIN_VALUE) arr.add("    surfProgress(pos.x, ${shader.progressCenter}.0);")
             val static = shader.renderScale.scale.staticScale
             fun applyScale(offset: Int, scale: Double, pos: String) {
                 if (scale != 1.0 || static) {
@@ -165,8 +169,10 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             arr
         }
         SharedTextRendering.compile(resource)
+        SmoothEntryRendering.compile(resource)
+        val progress = hudShaders.keys.any { it.progressCenter != Int.MIN_VALUE }
         for (overlay in PackOverlay.entries) {
-            loadShaders(overlay).forEach { (key, byte) ->
+            loadShaders(overlay, progress).forEach { (key, byte) ->
                 val path = resource.core + key
                 PackGenerator.addTask(listOf(overlay.overlayName) + path) {
                     byte
@@ -177,10 +183,16 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         hudShaders.clear()
     }
 
-    private fun loadShaders(overlay: PackOverlay): List<Pair<String, ByteArray>> {
+    private fun loadShaders(overlay: PackOverlay, progress: Boolean): List<Pair<String, ByteArray>> {
         val shaders = ShaderType.entries.map {
             val lines = it.lines(overlay.overlayName)
-            it to if (it == ShaderType.TEXT_VERTEX) SharedTextRendering.patchVertex(lines) else lines
+            it to when (it) {
+                ShaderType.TEXT_VERTEX -> {
+                    val patched = SmoothEntryRendering.patchVertex(SharedTextRendering.patchVertex(lines))
+                    if (progress) SmoothProgressShader.vertex(patched, SmoothEntryRendering.progressTicks) else patched
+                }
+                ShaderType.TEXT_FRAGMENT -> if (progress) SmoothProgressShader.fragment(lines) else lines
+            }
         }
         return shaders.map { (key, args) ->
             val tagSupplier = (tagSupplierMap[key] ?: EMPTY_SUPPLIER).get()

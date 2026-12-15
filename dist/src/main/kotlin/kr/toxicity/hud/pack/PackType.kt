@@ -87,12 +87,12 @@ enum class PackType {
     },
     ;
     companion object {
-        private val sharedFont = Regex("surf_shared_(offsets|[0-9a-f]{64})[.]json")
+        private val generatedFont = Regex("surf_(smooth_entry|shared_(offsets|[0-9a-f]{64}))[.]json")
 
         internal fun shouldClean(path: String, namespace: String): Boolean {
             val prefix = "assets/$namespace"
             if (!path.startsWith(prefix)) return true
-            return path.startsWith("$prefix/font/") && sharedFont.matches(path.removePrefix("$prefix/font/"))
+            return path.startsWith("$prefix/font/") && generatedFont.matches(path.removePrefix("$prefix/font/"))
         }
 
         private val decimal = DecimalFormat("#,###.###")

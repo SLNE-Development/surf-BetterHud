@@ -6,6 +6,8 @@ import kr.toxicity.hud.api.update.UpdateEvent
 import kr.toxicity.hud.component.LayoutComponentContainer
 import kr.toxicity.hud.location.PixelLocation
 import kr.toxicity.hud.layout.LayoutGroup
+import kr.toxicity.hud.layout.enums.LayoutAlign
+import kr.toxicity.hud.layout.enums.LayoutOffset
 import kr.toxicity.hud.location.GuiLocation
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.util.EMPTY_WIDTH_COMPONENT
@@ -19,7 +21,8 @@ class HudParser(
     pixel: PixelLocation
 ) {
     private val imageElement = layout.image.map { image ->
-        HudImageParser(hud, image, gui, pixel)
+        HudImageParser(hud, image, gui, pixel, layout.align == LayoutAlign.LEFT &&
+            layout.offset == LayoutOffset.LEFT && layout.animation.location.size == 1)
     }
     private val textElement = layout.text.mapIndexed { index, textLayout ->
         HudTextParser(index + 1, hud, resource, textLayout, gui, pixel)

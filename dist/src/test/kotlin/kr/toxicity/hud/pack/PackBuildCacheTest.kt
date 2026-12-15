@@ -9,6 +9,7 @@ class PackBuildCacheTest {
     @Test
     fun folderRollbackCleansOnlyReservedSharedFontsInsideTheNamespace() {
         val prefix = "assets/custom/font/"
+        assertTrue(PackType.shouldClean(prefix + "surf_smooth_entry.json", "custom"))
         assertTrue(PackType.shouldClean(prefix + "surf_shared_offsets.json", "custom"))
         assertTrue(PackType.shouldClean(prefix + "surf_shared_" + "a".repeat(64) + ".json", "custom"))
         assertFalse(PackType.shouldClean(prefix + "surf_shared_user.json", "custom"))
