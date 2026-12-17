@@ -68,6 +68,6 @@ internal object FontSubsetRegistry {
     }
 
     @Synchronized
-    fun optimize(files: MutableMap<String, ByteArray>, pages: Set<String>, definitions: Set<String>): FontSubsetter.Stats =
-        FontSubsetter.optimize(files, pages, definitions, usage.mapValues { it.value.allowed() })
+    fun optimize(files: MutableMap<String, ByteArray>, pages: Set<String>, definitions: Set<String>, compactPages: Boolean): FontSubsetter.Stats =
+        FontSubsetter.optimize(files, pages, definitions, usage.mapValues { it.value.allowed() }, compactPages)
 }

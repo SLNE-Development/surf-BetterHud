@@ -55,7 +55,7 @@ object PackGenerator {
                 if (FontSubsetRegistry.enabled) {
                     runCatching {
                         TreeMap(this).apply {
-                            val stats = FontSubsetRegistry.optimize(this, fontPages, fontDefinitions)
+                            val stats = FontSubsetRegistry.optimize(this, fontPages, fontDefinitions, settings.compactFontPages)
                             info("Font subsetting: ${stats.fonts} fonts, ${stats.removedProviders} removed providers, ${stats.maskedGlyphs} omitted glyphs.")
                         }
                     }.handleFailure(sender) { "Unable to subset fonts; retaining original character sets." }

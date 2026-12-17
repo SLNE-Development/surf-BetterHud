@@ -1,7 +1,10 @@
 package kr.toxicity.hud.pack.optimization
 
 import com.google.gson.JsonParser
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.util.BitSet
+import javax.imageio.ImageIO
 import kotlin.test.*
 
 class FontSubsetterTest {
@@ -40,6 +43,38 @@ class FontSubsetterTest {
         for ((files, usage) in cases) {
             assertEquals(FontSubsetter.Stats(0, 0, 0), FontSubsetter.optimize(files, setOf(first, second), setOf(font), usage))
             assertEquals(source, files.getValue(font).decodeToString())
+        }
+    }
+
+    @Test
+    fun repeatedSparseGridsShareExactGlyphCellsAndKeepTheSourcePage() {
+        val other = "assets/hud/font/other.json"
+        val image = BufferedImage(6, 4, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0..3) for (x in 0..5) image.setRGB(x, y, 0x7f001200 + y * 6 + x)
+        val original = ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+        val files = pack().apply {
+            put(first, original)
+            put(other, getValue(font))
+        }
+        val usage = mapOf(font to allowed("😀C"), other to allowed("😀C"))
+        FontSubsetter.optimize(files, setOf(first), usage.keys, usage, compactPages = true)
+
+        assertSame(original, files[first])
+        val path = files.keys.single { "/subset/" in it }
+        val compact = ImageIO.read(files.getValue(path).inputStream())
+        assertEquals(4, compact.width)
+        assertEquals(2, compact.height)
+        for (y in 0..1) for (x in 0..1) {
+            assertEquals(image.getRGB(4 + x, y), compact.getRGB(x, y))
+            assertEquals(image.getRGB(2 + x, y + 2), compact.getRGB(x + 2, y))
+        }
+        for (key in usage.keys) {
+            val json = JsonParser.parseString(files.getValue(key).decodeToString()).asJsonObject
+            val provider = json.getAsJsonArray("providers")[1].asJsonObject
+            assertEquals("hud:" + path.substringAfter("/textures/"), provider["file"].asString)
+            assertEquals("😀C", provider.getAsJsonArray("chars").single().asString)
+            assertEquals(-32, provider["ascent"].asInt)
+            assertEquals(8, provider["height"].asInt)
         }
     }
 

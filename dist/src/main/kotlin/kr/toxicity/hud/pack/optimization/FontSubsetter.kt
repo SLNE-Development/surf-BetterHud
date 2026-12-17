@@ -6,7 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.BitSet
 
-/** Post-process only tracked generated bitmap providers; never change texture files or glyph coordinates. */
+/** Post-process only tracked generated bitmap providers. */
 internal object FontSubsetter {
     data class Stats(val fonts: Int, val removedProviders: Int, val maskedGlyphs: Long)
 
@@ -14,7 +14,8 @@ internal object FontSubsetter {
         files: MutableMap<String, ByteArray>,
         pages: Set<String>,
         definitions: Set<String>,
-        usage: Map<String, BitSet?>
+        usage: Map<String, BitSet?>,
+        compactPages: Boolean = false
     ): Stats {
         val candidates = usage.mapNotNull { (path, allowed) ->
             if (allowed == null || path !in definitions || path !in files ||
@@ -58,7 +59,8 @@ internal object FontSubsetter {
                 collect(JsonParser.parseString(bytes.decodeToString()))
         }
 
-        var fonts = 0
+        val changedFonts = mutableMapOf<String, JsonObject>()
+        val subsets = if (compactPages) SubsetPages() else null
         var removed = 0
         var masked = 0L
         for ((path, allowed) in candidates) {
@@ -102,17 +104,20 @@ internal object FontSubsetter {
                     removed++
                     changed = true
                 } else if (providerChanged) {
-                    result.add(provider.deepCopy().apply { add("chars", rows) })
+                    provider.add("chars", rows)
+                    subsets?.track(texture, provider)
+                    result.add(provider)
                     changed = true
                 } else result.add(provider)
             }
             if (changed) {
                 font.add("providers", result)
-                files[path] = font.toString().encodeToByteArray()
-                fonts++
+                changedFonts[path] = font
             }
         }
-        return Stats(fonts, removed, masked)
+        subsets?.compact(files, overridden)
+        changedFonts.forEach { (path, font) -> files[path] = font.toString().encodeToByteArray() }
+        return Stats(changedFonts.size, removed, masked)
     }
 
     private fun texturePath(provider: JsonObject): String? {
