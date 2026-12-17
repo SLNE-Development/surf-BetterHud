@@ -122,12 +122,8 @@ class PopupImpl(
             }
         }
         array?.let { arr ->
-            if (spaces.isNotEmpty()) arr.add(jsonObjectOf(
-                "type" to "space",
-                "advances" to jsonObjectOf(*spaces.map {
-                    it.value to it.key
-                }.toTypedArray())
-            ))
+            val writer = SpaceProviders(arr)
+            for ((advance, character) in spaces) writer.add(character, advance)
             PackGenerator.addTask(resource.font + "$imageEncoded.json") {
                 jsonObjectOf("providers" to arr).toByteArray()
             }

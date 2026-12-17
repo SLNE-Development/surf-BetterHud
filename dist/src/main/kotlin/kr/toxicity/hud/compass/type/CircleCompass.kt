@@ -256,14 +256,8 @@ class CircleCompass(
         array?.let {
             val max = images.max + 2 * space + length
             val center = CENTER_SPACE_CODEPOINT
-            it += buildJsonObject {
-                addProperty("type", "space")
-                add("advances", buildJsonObject {
-                    for (i in -max..max) {
-                        addProperty((center + i).parseChar(), i)
-                    }
-                })
-            }
+            val spaces = SpaceProviders(it)
+            for (i in -max..max) spaces.add((center + i).parseChar(), i)
             PackGenerator.addTask(resource.font + "$encode.json") {
                 jsonObjectOf("providers" to it).toByteArray()
             }

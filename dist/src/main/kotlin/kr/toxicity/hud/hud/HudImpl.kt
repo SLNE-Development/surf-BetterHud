@@ -70,12 +70,8 @@ class HudImpl(
     }
     init {
         jsonArray?.let { array ->
-            if (spaces.isNotEmpty()) array += jsonObjectOf(
-                "type" to "space",
-                "advances" to jsonObjectOf(*spaces.map {
-                    it.value to it.key
-                }.toTypedArray())
-            )
+            val writer = SpaceProviders(array)
+            for ((advance, character) in spaces) writer.add(character, advance)
             PackGenerator.addTask(resource.font + "$imageEncoded.json") {
                 jsonObjectOf("providers" to array).toByteArray()
             }

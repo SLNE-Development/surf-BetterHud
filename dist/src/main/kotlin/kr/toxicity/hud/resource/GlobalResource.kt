@@ -31,23 +31,16 @@ class GlobalResource(
         }
         PackGenerator.addTask(font + "${ConfigManagerImpl.key.spaceKey.value()}.json") {
             val center = 0xD0000
-            jsonObjectOf(
-                "providers" to jsonArrayOf(
-                    jsonObjectOf(
-                        "type" to "bitmap",
-                        "file" to "${key.splitterKey.asString()}.png",
-                        "ascent" to -9999,
-                        "height" to -2,
-                        "chars" to jsonArrayOf(0xC0000.parseChar())
-                    ),
-                    jsonObjectOf(
-                        "type" to "space",
-                        "advances" to jsonObjectOf(*(-8192..8192).map { i ->
-                            (center + i).parseChar() to i
-                        }.toTypedArray())
-                    )
-                )
-            ).toByteArray()
+            val splitter = jsonObjectOf(
+                "type" to "bitmap",
+                "file" to "${key.splitterKey.asString()}.png",
+                "ascent" to -9999,
+                "height" to -2,
+                "chars" to jsonArrayOf(0xC0000.parseChar())
+            )
+            val spaces = SpaceProviders(jsonArrayOf(splitter))
+            for (i in -8192..8192) spaces.add((center + i).parseChar(), i)
+            jsonObjectOf("providers" to spaces.providers).toByteArray()
         }
     }
 }

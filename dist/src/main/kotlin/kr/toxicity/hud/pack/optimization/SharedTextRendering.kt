@@ -142,18 +142,18 @@ internal object SharedTextRendering {
         val name = "surf_shared_offsets"
         val key = createAdventureKey(name)
         val addresses = ArrayList<SharedGlyphAddress.Placement>(placements.size)
-        val advances = buildJsonObject {
+        val spaces = SpaceProviders().apply {
             placements.entries.forEachIndexed { i, (placement, offset) ->
                 val index = i + 1
                 check(offset.shaderId in 1 until (1 shl HUD_MAX_BIT))
                 offset.publish(index, key)
-                addProperty(SharedGlyphAddress.marker(index, false).parseChar(), SharedGlyphAddress.advance(index))
-                addProperty(SharedGlyphAddress.marker(index, true).parseChar(), -SharedGlyphAddress.advance(index))
+                add(SharedGlyphAddress.marker(index, false).parseChar(), SharedGlyphAddress.advance(index))
+                add(SharedGlyphAddress.marker(index, true).parseChar(), -SharedGlyphAddress.advance(index))
                 addresses.add(SharedGlyphAddress.Placement(index, offset.shaderId, placement.y))
             }
         }
         PackGenerator.addFontDefinition(resource.font + "$name.json") {
-            jsonObjectOf("providers" to jsonArrayOf(jsonObjectOf("type" to "space", "advances" to advances))).toByteArray()
+            jsonObjectOf("providers" to spaces.providers).toByteArray()
         }
         compiled = addresses
     }

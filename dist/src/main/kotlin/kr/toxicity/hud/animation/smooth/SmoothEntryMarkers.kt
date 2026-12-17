@@ -28,15 +28,15 @@ internal class SmoothEntryMarkers(private val key: Key) {
     }
 
     fun compile(resource: GlobalResource) {
-        val advances = buildJsonObject {
+        val spaces = SpaceProviders().apply {
             for (stamp in 0 until SmoothEntryEncoding.PERIOD) {
                 val advance = SmoothEntryEncoding.advance(stamp)
-                addProperty(SmoothEntryEncoding.marker(stamp, false).parseChar(), advance)
-                addProperty(SmoothEntryEncoding.marker(stamp, true).parseChar(), -advance)
+                add(SmoothEntryEncoding.marker(stamp, false).parseChar(), advance)
+                add(SmoothEntryEncoding.marker(stamp, true).parseChar(), -advance)
             }
         }
         PackGenerator.addFontDefinition(resource.font + "${key.value()}.json") {
-            jsonObjectOf("providers" to jsonArrayOf(jsonObjectOf("type" to "space", "advances" to advances))).toByteArray()
+            jsonObjectOf("providers" to spaces.providers).toByteArray()
         }
     }
 }

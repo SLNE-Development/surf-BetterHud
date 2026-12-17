@@ -4,6 +4,14 @@ The fork creates [surf.yml](../common-resources/surf.yml) beside BetterHud's `co
 
 `pack-optimizations: true` preserves the fork's default ZIP timestamps and unchanged-file checks. Font deduplication, compact pages, [shared Unicode](shared-unicode.md) and [subsetting](font-subsetting.md) each require explicit opt-in. The master switch leaves the individual choices intact.
 
+## Space providers
+
+With `pack-optimizations: true`, BetterHud writes up to 256 offsets per generated space provider.
+This bounds the cost of checking for duplicate keys while Minecraft decodes each map.
+The global offset font, compass, HUD, popup, shared Unicode and smooth animation fonts keep
+the same character assignments and advances. Imported fonts are untouched. Regenerate the
+pack on the resource-pack server. No renderer update is required for this change alone.
+
 ## Bitmap atlases
 
 Enabling both `deduplicate-font-providers` and `compact-font-pages` on the generator combines
