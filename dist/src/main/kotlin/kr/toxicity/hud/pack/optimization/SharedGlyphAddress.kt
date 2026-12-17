@@ -41,12 +41,14 @@ internal object SharedGlyphAddress {
     fun patchVertex(lines: List<String>, placements: List<Placement>): List<String> {
         if (placements.isEmpty()) return lines
         validateVertex(lines)
-        val addresses = arrayOfNulls<Placement>(MAX_LIMIT)
+        // The lower bits hold the nonzero shader ID. Signed right shift restores negative Y offsets.
+        val addresses = IntArray(MAX_LIMIT)
         for (placement in placements) {
             require(placement.shaderId in 1 until (1 shl HUD_MAX_BIT))
             require(placement.index in 1..MAX_LIMIT)
-            require(addresses[placement.index - 1] == null)
-            addresses[placement.index - 1] = placement
+            require(placement.y in -HUD_ADD_HEIGHT..HUD_ADD_HEIGHT)
+            require(addresses[placement.index - 1] == 0)
+            addresses[placement.index - 1] = (placement.y shl HUD_MAX_BIT) or placement.shaderId
         }
         val size = placements.maxOf { it.index }
         return buildList {
@@ -56,16 +58,11 @@ internal object SharedGlyphAddress {
                 add("if (id == 0) {")
                 add("int surfSharedOffset = int(floor((pos.x - 0.5 * ui.x + 4096.0) / 8192.0));")
                 add("pos.x -= float(surfSharedOffset) * $STRIDE.0;")
-                add("const ivec2 surfGlyphs[$size] = ivec2[](")
-                for (i in 0 until size) {
-                    val placement = addresses[i]
-                    val value = if (placement == null) "ivec2(0)" else "ivec2(${placement.shaderId},${placement.y})"
-                    add(value + if (i == size - 1) ");" else ",")
-                }
+                add("const int surfGlyphs[$size] = int[](${addresses.take(size).joinToString(",")});")
                 add("if (surfSharedOffset >= 1 && surfSharedOffset <= $size) {")
-                add("ivec2 surfGlyph = surfGlyphs[surfSharedOffset - 1];")
-                add("id = surfGlyph.x;")
-                add("pos.y += float(surfGlyph.y);")
+                add("int surfGlyph = surfGlyphs[surfSharedOffset - 1];")
+                add("id = surfGlyph & ((1 << MAX_BIT) - 1);")
+                add("pos.y += float(surfGlyph >> MAX_BIT);")
                 add("}")
                 add("if (id == 0) vertexColor.a = 0.0;")
                 add("}")

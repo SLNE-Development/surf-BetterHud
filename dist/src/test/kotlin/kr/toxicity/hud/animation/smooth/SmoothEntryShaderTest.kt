@@ -20,15 +20,15 @@ class SmoothEntryShaderTest {
 
     @Test
     fun decoderIsOnlyInjectedForRegisteredProfilesAndPreservesOriginalShader() {
-        assertSame(template, SmoothEntryShader.patchVertex(template, emptyMap()))
+        assertSame(template, SmoothEntryShader.Tables(emptyMap()).patchVertex(template))
         val points = listOf(Sample(20.0, -8.0, 0.0), Sample(0.0, 0.0, 1.0))
-        val patched = SmoothEntryShader.patchVertex(template, mapOf(7 to points))
+        val patched = SmoothEntryShader.Tables(mapOf(7 to points)).patchVertex(template)
         assertTrue(patched.indexOf("void surfSmoothEntry(int profile, inout vec3 pos, inout float opacity) {") <
             patched.indexOf("void main() {"))
-        assertTrue("case 7: {" in patched)
-        assertTrue(patched.any { "vec3(20.0,-8.0,0.0)" in it })
+        assertTrue(patched.none { "switch (profile)" in it })
+        assertTrue(patched.any { "vec4(20.0,-8.0,0.0,0.0)" in it })
         assertTrue(template.all { it in patched })
-        assertFailsWith<IllegalArgumentException> { SmoothEntryShader.patchVertex(listOf("custom"), mapOf(7 to points)) }
+        assertFailsWith<IllegalArgumentException> { SmoothEntryShader.Tables(mapOf(7 to points)).patchVertex(listOf("custom")) }
     }
 
     @Test

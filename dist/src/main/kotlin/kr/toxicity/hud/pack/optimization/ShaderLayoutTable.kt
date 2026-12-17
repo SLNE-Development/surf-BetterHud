@@ -25,7 +25,7 @@ internal object ShaderLayoutTable {
             add("const ivec4 surfLayouts[${layouts.size}] = ivec4[](${entries.joinToString(",")});")
             add("ivec4 surfLayout = surfLayouts[id - 1];")
             add("vec4 surfStyle = surfStyles[surfLayout.x];")
-            add("property = surfLayout.y;")
+            if (layouts.any { it.property > 0 }) add("property = surfLayout.y;")
             add("opacity = surfStyle.w;")
             if (layouts.any { it.smoothEntry != 0 }) {
                 add("if (surfLayout.z != 0) surfSmoothEntry(surfLayout.z, pos, opacity);")

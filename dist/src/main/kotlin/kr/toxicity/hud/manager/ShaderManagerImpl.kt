@@ -2,6 +2,7 @@ package kr.toxicity.hud.manager
 
 import kr.toxicity.hud.api.manager.ShaderManager
 import kr.toxicity.hud.animation.smooth.SmoothEntryRendering
+import kr.toxicity.hud.animation.smooth.SmoothEntryShader
 import kr.toxicity.hud.animation.smooth.SmoothProgressShader
 import kr.toxicity.hud.api.manager.ShaderManager.*
 import kr.toxicity.hud.api.plugin.ReloadInfo
@@ -10,6 +11,7 @@ import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.PackOverlay
 import kr.toxicity.hud.pack.optimization.SharedTextRendering
 import kr.toxicity.hud.pack.optimization.ShaderLayoutTable
+import kr.toxicity.hud.pack.optimization.HudShaderPass
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.shader.HudShader
 import kr.toxicity.hud.util.*
@@ -143,8 +145,10 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
 
     private fun compileShader(resource: GlobalResource) {
         require(hudShaders.size < (1 shl HUD_MAX_BIT)) { "Too many HUD shader IDs: ${hudShaders.size}" }
+        val tables = SmoothEntryRendering.shaderTables()
+        val layouts = hudShaders.keys.map { it.copy(smoothEntry = tables.index(it.smoothEntry)) }
         compiledLayout = hudShaders.entries.foldIndexed(arrayListOf()) { index, arr, entry ->
-            val shader = entry.key
+            val shader = layouts[index]
             val id = index + 1
             arr.add("case ${id}:")
             if (shader.property > 0) arr.add("    property = ${shader.property};")
@@ -163,9 +167,8 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         }
         SharedTextRendering.compile(resource)
         SmoothEntryRendering.compile(resource)
-        val progress = hudShaders.keys.any { it.progressCenter != Int.MIN_VALUE }
         for (overlay in PackOverlay.entries) {
-            loadShaders(overlay, progress).forEach { (key, byte) ->
+            loadShaders(overlay, layouts, tables).forEach { (key, byte) ->
                 val path = resource.core + key
                 PackGenerator.addTask(listOf(overlay.overlayName) + path) {
                     byte
@@ -176,16 +179,23 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
         hudShaders.clear()
     }
 
-    private fun loadShaders(overlay: PackOverlay, progress: Boolean): List<Pair<String, ByteArray>> {
+    private fun loadShaders(overlay: PackOverlay, layouts: List<HudShader>, tables: SmoothEntryShader.Tables): List<Pair<String, ByteArray>> {
+        val progress = layouts.any { it.progressCenter != Int.MIN_VALUE }
         val shaders = ShaderType.entries.map {
             val lines = it.lines(overlay.overlayName)
             it to when (it) {
                 ShaderType.TEXT_VERTEX -> {
-                    val patched = SmoothEntryRendering.patchVertex(SharedTextRendering.patchVertex(lines))
+                    val patched = tables.patchVertex(SharedTextRendering.patchVertex(lines))
                     val vertex = if (progress) SmoothProgressShader.vertex(patched, SmoothEntryRendering.progressTicks) else patched
-                    if (ConfigManagerImpl.surf.enabled) ShaderLayoutTable.patch(vertex, hudShaders.keys.toList()) else vertex
+                    if (!ConfigManagerImpl.surf.enabled) vertex else {
+                        val optimized = ShaderLayoutTable.patch(vertex, layouts)
+                        if (overlay == PackOverlay.V26_3) HudShaderPass.vertex(optimized) else optimized
+                    }
                 }
-                ShaderType.TEXT_FRAGMENT -> if (progress) SmoothProgressShader.fragment(lines) else lines
+                ShaderType.TEXT_FRAGMENT -> if (!progress) lines else {
+                    val fragment = SmoothProgressShader.fragment(lines)
+                    if (ConfigManagerImpl.surf.enabled && overlay == PackOverlay.V26_3) HudShaderPass.fragment(fragment) else fragment
+                }
             }
         }
         return shaders.map { (key, args) ->

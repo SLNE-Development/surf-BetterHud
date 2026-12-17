@@ -129,7 +129,7 @@ internal object SmoothEntryRendering {
     }
 
     @Synchronized
-    fun patchVertex(lines: List<String>): List<String> =
-        SmoothEntryShader.patchVertex(lines, profiles.mapValues { it.value.points },
+    fun shaderTables() =
+        SmoothEntryShader.Tables(profiles.mapValues { it.value.points },
             profiles.values.mapNotNull { profile -> profile.stack?.let { profile.id to it } }.toMap())
 }

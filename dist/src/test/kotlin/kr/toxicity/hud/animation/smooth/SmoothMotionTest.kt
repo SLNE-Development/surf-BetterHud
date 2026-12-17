@@ -71,6 +71,29 @@ class SmoothMotionTest {
     }
 
     @Test
+    fun shaderTablesShareKnotsAndPalettesButKeepMotionAxesDistinct() {
+        val horizontal = SmoothStack.create(slots.map {
+            LocationGroup(it.gui, PixelLocation(it.pixel.y, 0, 1.0))
+        }, 5, stack.colors)!!
+        val curve = (0..200).map { AnimationLocation.Sample(0.0, it.toDouble(), 1.0) }
+        val tables = SmoothEntryShader.Tables(
+            listOf(Int.MAX_VALUE, 42, 3, 5).associateWith { curve },
+            mapOf(3 to stack, 42 to horizontal, Int.MAX_VALUE to stack)
+        )
+        assertEquals(0, tables.index(0))
+        assertEquals(1, tables.index(3))
+        assertEquals(2, tables.index(5))
+        assertEquals(3, tables.index(42))
+        assertEquals(tables.index(3), tables.index(Int.MAX_VALUE))
+        val source = tables.patchVertex(java.io.File("../common-resources/shaders/betterhud_26_3/text.vsh").readLines())
+            .joinToString("\n")
+        assertContains(source, "const vec4 knots[2]")
+        assertContains(source, "const vec3 colors[2]")
+        assertContains(source, "ivec4(0,1,0,-1281),ivec4(0,1,0,0),ivec4(0,1,0,1281)")
+        assertFalse("switch (profile)" in source)
+    }
+
+    @Test
     fun allBundledOverlaysSupportSharedEntriesStacksAndProgress() {
         val root = java.io.File("../common-resources/shaders")
         val overlays = root.listFiles()!!.filter { it.isDirectory }
@@ -80,12 +103,12 @@ class SmoothMotionTest {
             val shared = kr.toxicity.hud.pack.optimization.SharedGlyphAddress
             val lines = shared.patchVertex(dir.resolve("text.vsh").readLines(),
                 listOf(kr.toxicity.hud.pack.optimization.SharedGlyphAddress.Placement(1, 1, 0)))
-            val entry = SmoothEntryShader.patchVertex(lines, mapOf(2 to curve, 3 to curve), mapOf(2 to stack))
+            val entry = SmoothEntryShader.Tables(mapOf(2 to curve, 3 to curve), mapOf(2 to stack)).patchVertex(lines)
             val vertex = SmoothProgressShader.vertex(entry, 5)
             val fragment = SmoothProgressShader.fragment(dir.resolve("text.fsh").readLines())
-            assertEquals(1, vertex.count { "vec3(0.0,5.5,0.0)" in it })
+            assertEquals(1, vertex.count { "vec4(0.0,5.5,0.0,0.0)" in it })
             assertTrue(vertex.any { "surfSharedOffset" in it })
-            assertTrue(vertex.any { "if (address < 0.0)" in it })
+            assertTrue(vertex.any { "if (address < 0.0 && entry.w != 0)" in it })
             assertTrue(fragment.any { "if (applyColor > 0.0) discard;" in it })
         }
     }
