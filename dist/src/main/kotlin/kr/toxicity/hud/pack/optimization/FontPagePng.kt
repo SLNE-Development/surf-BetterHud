@@ -4,11 +4,31 @@ import java.awt.image.BufferedImage
 import java.awt.image.IndexColorModel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import javax.imageio.ImageIO
 
 /** Lossless 1-bit encoding for generated white glyph pages with binary alpha. */
 internal object FontPagePng {
     private const val WHITE = -1
+
+    fun store(
+        image: BufferedImage,
+        namespace: String,
+        folder: String,
+        files: MutableMap<String, ByteArray>,
+        overrides: Set<String>
+    ): String? {
+        val output = ByteArrayOutputStream()
+        if (!ImageIO.write(image, "png", output)) return null
+        val bytes = compact(image, output.toByteArray())
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString(0, 16)
+        val name = "$folder/$digest.png"
+        val path = "assets/$namespace/textures/$name"
+        if (path in overrides || "$path.mcmeta" in overrides || "$path.mcmeta" in files) return null
+        if (path in files && !files.getValue(path).contentEquals(bytes)) return null
+        files[path] = bytes
+        return "$namespace:$name"
+    }
 
     fun compact(image: BufferedImage, original: ByteArray): ByteArray {
         val width = image.width

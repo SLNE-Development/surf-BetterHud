@@ -14,6 +14,7 @@ import java.util.zip.ZipInputStream
 object PackGenerator {
     private val tasks = TreeMap<String, PackFile>()
     private val fontPages = HashSet<String>()
+    private val backgroundPages = HashSet<String>()
     private val fontDefinitions = HashSet<String>()
 
     fun generate(info: ReloadInfo): Map<String, ByteArray> {
@@ -60,6 +61,7 @@ object PackGenerator {
                         }
                     }.handleFailure(sender) { "Unable to subset fonts; retaining original character sets." }
                         .onSuccess { subset ->
+                            fontPages.addAll(subset.keys - keys)
                             clear()
                             putAll(subset)
                         }
@@ -69,7 +71,9 @@ object PackGenerator {
                     runCatching {
                         TreeMap(this).apply {
                             FontResourcePool.optimize(this, fontPages, fontDefinitions,
-                                settings.deduplicateFontTextures, settings.deduplicateFontProviders)
+                                settings.deduplicateFontTextures, settings.deduplicateFontProviders,
+                                mergePages = settings.compactFontPages && settings.deduplicateFontProviders,
+                                backgrounds = backgroundPages)
                         }
                     }.handleFailure(sender) { "Unable to optimize fonts; retaining original resources." }
                         .onSuccess { optimized ->
@@ -88,6 +92,7 @@ object PackGenerator {
         synchronized(tasks) {
             tasks.clear()
             fontPages.clear()
+            backgroundPages.clear()
             fontDefinitions.clear()
         }
     }
@@ -144,6 +149,9 @@ object PackGenerator {
 
     internal fun addFontPage(dir: Iterable<String>, byteArray: () -> ByteArray) =
         register(dir, fontPages, byteArray)
+
+    internal fun addBackgroundPage(dir: Iterable<String>, byteArray: () -> ByteArray) =
+        register(dir, backgroundPages, byteArray)
 
     internal fun addFontDefinition(dir: Iterable<String>, byteArray: () -> ByteArray) =
         register(dir, fontDefinitions, byteArray)

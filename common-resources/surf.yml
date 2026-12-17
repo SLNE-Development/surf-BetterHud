@@ -5,6 +5,7 @@ pack-optimizations: true
 # Opt-in pack optimizations. Test both plugin versions with the final merged pack before enabling.
 deduplicate-font-textures: false
 deduplicate-font-providers: false
+# With provider deduplication enabled, compatible glyphs and background pieces share bitmap providers.
 # With subsetting enabled, repeated sparse glyph grids also share smaller PNGs.
 compact-font-pages: false
 # Shared Unicode changes the renderer and shaders. Use the same setting on all servers

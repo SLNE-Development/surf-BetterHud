@@ -8,8 +8,7 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 /**
- * Runs after key/glyph/shader allocation. Only explicitly generated fonts and TTF pages
- * are candidates. Never changes the font IDs, glyph grids, ascent, height or provider order.
+ * Optimizes generated resources after key and shader allocation, preserving glyph priority.
  */
 internal object FontResourcePool {
     fun optimize(
@@ -17,7 +16,9 @@ internal object FontResourcePool {
         pages: Set<String>,
         definitions: Set<String>,
         textures: Boolean,
-        providers: Boolean
+        providers: Boolean,
+        mergePages: Boolean = false,
+        backgrounds: Set<String> = emptySet()
     ) {
         val overrides = files.keys.asSequence()
             .filter { !it.startsWith("assets/") && "/assets/" in it }
@@ -84,6 +85,18 @@ internal object FontResourcePool {
             }
         }
 
+        if (mergePages) {
+            val atlas = BitmapAtlas(files, pages + backgrounds, overrides)
+            for ((path, font) in fonts) {
+                val entries = font.getAsJsonArray("providers")
+                val merged = atlas.merge(entries)
+                if (merged.size() < entries.size()) {
+                    font.add("providers", merged)
+                    dirty.add(path)
+                }
+            }
+        }
+
         if (providers) {
             val canonical = HashMap<JsonArray, String>()
             for ((path, font) in fonts) {
@@ -113,7 +126,7 @@ internal object FontResourcePool {
         }
     }
 
-    private fun texturePath(provider: JsonObject): String? {
+    internal fun texturePath(provider: JsonObject): String? {
         if (provider.get("type")?.asString !in setOf("bitmap", "minecraft:bitmap")) return null
         val id = provider.get("file")?.asString ?: return null
         val namespace = if (':' in id) id.substringBefore(':') else "minecraft"

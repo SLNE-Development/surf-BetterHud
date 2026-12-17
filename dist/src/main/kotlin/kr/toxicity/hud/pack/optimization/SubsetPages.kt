@@ -3,8 +3,6 @@ package kr.toxicity.hud.pack.optimization
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
 import javax.imageio.ImageIO
 
 /** Shares smaller bitmap pages across providers with the same sparse glyph grid. */
@@ -48,18 +46,10 @@ internal class SubsetPages {
                 chars.add(text.toString())
             }
 
-            val output = ByteArrayOutputStream()
-            if (!ImageIO.write(page, "png", output)) continue
-            val bytes = FontPagePng.compact(page, output.toByteArray())
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString(0, 16)
             val namespace = grid.texture.removePrefix("assets/").substringBefore('/')
-            val name = "subset/$digest.png"
-            val path = "assets/$namespace/textures/$name"
-            if (path in overridden || "$path.mcmeta" in overridden || "$path.mcmeta" in files) continue
-            if (path in files && !files.getValue(path).contentEquals(bytes)) continue
-            files[path] = bytes
+            val file = FontPagePng.store(page, namespace, "subset", files, overridden) ?: continue
             providers.forEach {
-                it.addProperty("file", "$namespace:$name")
+                it.addProperty("file", file)
                 it.add("chars", chars)
             }
         }

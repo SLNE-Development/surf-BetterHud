@@ -4,6 +4,18 @@ The fork creates [surf.yml](../common-resources/surf.yml) beside BetterHud's `co
 
 `pack-optimizations: true` preserves the fork's default ZIP timestamps and unchanged-file checks. Font deduplication, compact pages, [shared Unicode](shared-unicode.md) and [subsetting](font-subsetting.md) each require explicit opt-in. The master switch leaves the individual choices intact.
 
+## Bitmap atlases
+
+Enabling both `deduplicate-font-providers` and `compact-font-pages` on the generator combines
+adjacent generated text pages or background pieces with matching ascent, display height and
+source cell height. Narrow glyphs get transparent padding on the right. Minecraft determines
+advance from the rightmost visible pixel. The original textures remain available.
+Animated textures, overlay overrides and untracked pages are excluded.
+
+Regenerate the merged pack after changing either setting. To disable atlas packing while
+keeping sparse font pages, turn off `deduplicate-font-providers`. Compare the debug mod's
+`font.bitmapLoad` call count and the reload duration with the same client and rendering backend.
+
 ## Rollback
 
 1. Set `pack-optimizations: false` in `surf.yml` on the generator and every server. Reload or restart. This disables the Surf font passes, shared text renderer, shader decoder and fixed ZIP timestamps. Atomic writes and archive integrity checks remain active.
