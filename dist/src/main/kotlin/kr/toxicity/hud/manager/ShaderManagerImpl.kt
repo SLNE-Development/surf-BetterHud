@@ -9,6 +9,7 @@ import kr.toxicity.hud.configuration.PluginConfiguration
 import kr.toxicity.hud.pack.PackGenerator
 import kr.toxicity.hud.pack.PackOverlay
 import kr.toxicity.hud.pack.optimization.SharedTextRendering
+import kr.toxicity.hud.pack.optimization.ShaderLayoutTable
 import kr.toxicity.hud.resource.GlobalResource
 import kr.toxicity.hud.shader.HudShader
 import kr.toxicity.hud.util.*
@@ -150,15 +151,7 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             if (shader.opacity < 1.0) arr.add("    opacity = ${shader.opacity.toFloat()};")
             if (shader.smoothEntry != 0) arr.add("    surfSmoothEntry(${shader.smoothEntry}, pos, opacity);")
             if (shader.progressCenter != Int.MIN_VALUE) arr.add("    surfProgress(pos.x, ${shader.progressCenter}.0);")
-            val static = shader.renderScale.scale.staticScale
-            fun applyScale(offset: Int, scale: Double, pos: String) {
-                if (scale != 1.0 || static) {
-                    val scaleFloat = scale.toFloat()
-                    arr.add("    pos.$pos = (pos.$pos - (${offset})) * ${if (static) "$scaleFloat * uiScreen.$pos" else scaleFloat} + (${offset});")
-                }
-            }
-            applyScale(shader.renderScale.relativeOffset.x, shader.renderScale.scale.x, "x")
-            applyScale(shader.renderScale.relativeOffset.y, shader.renderScale.scale.y, "y")
+            arr.addAll(ShaderLayoutTable.scaleLines(shader))
             if (shader.gui.x != 0.0) arr.add("    xGui = ui.x * ${shader.gui.x.toFloat()} / 100.0;")
             if (shader.gui.y != 0.0) arr.add("    yGui = ui.y * ${shader.gui.y.toFloat()} / 100.0;")
             if (shader.layer != 0) arr.add("    layer = ${shader.layer};")
@@ -189,7 +182,8 @@ object ShaderManagerImpl : BetterHudManager, ShaderManager {
             it to when (it) {
                 ShaderType.TEXT_VERTEX -> {
                     val patched = SmoothEntryRendering.patchVertex(SharedTextRendering.patchVertex(lines))
-                    if (progress) SmoothProgressShader.vertex(patched, SmoothEntryRendering.progressTicks) else patched
+                    val vertex = if (progress) SmoothProgressShader.vertex(patched, SmoothEntryRendering.progressTicks) else patched
+                    if (ConfigManagerImpl.surf.enabled) ShaderLayoutTable.patch(vertex, hudShaders.keys.toList()) else vertex
                 }
                 ShaderType.TEXT_FRAGMENT -> if (progress) SmoothProgressShader.fragment(lines) else lines
             }

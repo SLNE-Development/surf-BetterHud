@@ -19,11 +19,13 @@ class SharedGlyphAddressTest {
     @Test
     fun sharedDecoderIsInsertedBeforeOriginalCoordinatesAreRestored() {
         val result = SharedGlyphAddress.patchVertex(template, listOf(SharedGlyphAddress.Placement(2, 7, -13)))
-        val index = result.indexOf("case 2: id = 7; pos.y += -13.0; break;")
+        val index = result.indexOf("ivec2(7,-13));")
+        assertTrue("ivec2(0)," in result)
         assertTrue(index > result.indexOf(template[1]))
         assertTrue(index < result.indexOf(template[2]))
         assertTrue("if (id == 0) {" in result)
-        assertTrue("default: vertexColor.a = 0.0; break;" in result)
+        assertTrue("if (id == 0) vertexColor.a = 0.0;" in result)
+        assertTrue("if (surfSharedOffset >= 1 && surfSharedOffset <= 2) {" in result)
     }
 
     @Test
@@ -43,8 +45,9 @@ class SharedGlyphAddressTest {
         val placements = (1..SharedGlyphAddress.MAX_LIMIT).map { SharedGlyphAddress.Placement(it, 7, 0) }
         val patched = SharedGlyphAddress.patchVertex(template, placements)
         assertEquals(1, patched.count { it == "pos.x -= float(surfSharedOffset) * 8192.0;" })
-        assertEquals(512, patched.count { it.startsWith("case ") })
-        assertTrue("case 512: id = 7; pos.y += 0.0; break;" in patched)
+        assertEquals(512, patched.count { it.startsWith("ivec2(7,0)") })
+        assertTrue(patched.none { it.startsWith("case ") })
+        assertEquals(patched, SharedGlyphAddress.patchVertex(template, placements.reversed()))
     }
 
     @Test
