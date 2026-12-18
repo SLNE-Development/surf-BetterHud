@@ -31,6 +31,7 @@ class SurfPackSettingsTest {
         val settings = SurfPackSettings.load(yaml) { fail(it) }
         assertTrue(settings.enabled)
         assertFalse(settings.shareUnicodeGlyphs)
+        assertFalse(settings.batchBackgroundFonts)
         assertFalse(FontSubsetRegistry.enabled)
     }
 
@@ -75,12 +76,13 @@ class SurfPackSettingsTest {
             compact-font-pages: true
             share-unicode-glyphs: true
             share-unicode-backgrounds: true
+            batch-background-fonts: true
             shared-unicode-address-limit: 777
             subset-static-text: true
         """.trimIndent())
         val warnings = mutableListOf<String>()
         val enabled = SurfPackSettings.load(PluginConfiguration.loadSurf(dir, defaults), warnings::add)
-        assertTrue(enabled.shareUnicodeGlyphs && enabled.shareUnicodeBackgrounds)
+        assertTrue(enabled.shareUnicodeGlyphs && enabled.shareUnicodeBackgrounds && enabled.batchBackgroundFonts)
         assertTrue(enabled.deduplicateFontTextures && enabled.deduplicateFontProviders && enabled.compactFontPages)
         assertTrue(FontSubsetRegistry.enabled)
         assertEquals(SharedGlyphAddress.MAX_LIMIT, enabled.sharedUnicodeAddressLimit)
@@ -89,7 +91,7 @@ class SurfPackSettingsTest {
             .replace("777", "invalid"))
         dir.resolve("config.yml").writeText("share-unicode-glyphs: true")
         val off = SurfPackSettings.load(PluginConfiguration.loadSurf(dir, defaults)) { fail(it) }
-        assertFalse(off.enabled || off.shareUnicodeGlyphs || off.shareUnicodeBackgrounds)
+        assertFalse(off.enabled || off.shareUnicodeGlyphs || off.shareUnicodeBackgrounds || off.batchBackgroundFonts)
         assertFalse(off.deduplicateFontTextures || off.deduplicateFontProviders || off.compactFontPages)
         assertFalse(FontSubsetRegistry.enabled)
         assertEquals(SharedGlyphAddress.DEFAULT_LIMIT, off.sharedUnicodeAddressLimit)

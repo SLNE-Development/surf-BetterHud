@@ -103,12 +103,16 @@ class SmoothMotionTest {
             val shared = kr.toxicity.hud.pack.optimization.SharedGlyphAddress
             val lines = shared.patchVertex(dir.resolve("text.vsh").readLines(),
                 listOf(kr.toxicity.hud.pack.optimization.SharedGlyphAddress.Placement(1, 1, 0)))
-            val entry = SmoothEntryShader.Tables(mapOf(2 to curve, 3 to curve), mapOf(2 to stack)).patchVertex(lines)
+            val entry = SmoothEntryShader.Tables(mapOf(2 to curve, 3 to curve), mapOf(2 to stack),
+                pixelAlignedX = setOf(2)).patchVertex(lines)
             val vertex = SmoothProgressShader.vertex(entry, 5)
             val fragment = SmoothProgressShader.fragment(dir.resolve("text.fsh").readLines())
             assertEquals(1, vertex.count { "vec4(0.0,5.5,0.0,0.0)" in it })
             assertTrue(vertex.any { "surfSharedOffset" in it })
             assertTrue(vertex.any { "if (address < 0.0 && entry.w != 0)" in it })
+            val stackOffset = vertex.indexOf("curve.xy += stackOffset;")
+            val snap = vertex.indexOfFirst { "curve.x = floor(" in it }
+            assertTrue(stackOffset >= 0 && snap > stackOffset && snap < vertex.indexOfFirst { "pos.xy += curve.xy" in it })
             assertTrue(fragment.any { "if (applyColor > 0.0) discard;" in it })
         }
     }

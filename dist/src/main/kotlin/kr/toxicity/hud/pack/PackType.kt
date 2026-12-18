@@ -87,7 +87,7 @@ enum class PackType {
     },
     ;
     companion object {
-        private val generatedFont = Regex("surf_(smooth_entry|shared_(offsets|[0-9a-f]{64}))[.]json")
+        private val generatedFont = Regex("surf_(smooth_entry|background_[0-9]+|shared_(offsets|[0-9a-f]{64}))[.]json")
 
         internal fun shouldClean(path: String, namespace: String): Boolean {
             val prefix = "assets/$namespace"

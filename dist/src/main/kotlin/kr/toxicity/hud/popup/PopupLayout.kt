@@ -276,7 +276,8 @@ class PopupLayout(
                 if (shared != null && textLayout.background.source == null) return@map shared
                 val identifier = textLayout.identifier(textShader, yAxis)
                 val legacy = text(if (shared == null) identifier else BackgroundOnlyIdentifier(identifier)) {
-                    val array = textLayout.startJson()
+                    val slot = if (shared != null) PackGenerator.backgroundSlot(file) else null
+                    val array = slot?.providers ?: textLayout.startJson()
                     if (shared == null) textLayout.source.array.forEach {
                         createAscent(textShader, pixel.y + lineIndex * textLayout.lineWidth - it.ascent(textLayout.scale)) { y ->
                             array += jsonObjectOf(
@@ -290,8 +291,8 @@ class PopupLayout(
                     }
                     val name = "popup_${parent.name}_text_${globalIndex}_${index}_${lineIndex + 1}"
                     val textEncoded = (if (shared == null) name else "${name}_background").encodeKey(EncodeManager.EncodeNamespace.FONT)
-                    val key = createAdventureKey(textEncoded)
-                    var imageTextIndex = TEXT_IMAGE_START_CODEPOINT + scaledImageMap.size
+                    val key = createAdventureKey(slot?.name ?: textEncoded)
+                    var imageTextIndex = slot?.base ?: (TEXT_IMAGE_START_CODEPOINT + scaledImageMap.size)
                     if (shared == null) scaledImageMap.forEach { (k, v) ->
                         createAscent(textShader, pixel.y + v.location.y + lineIndex * textLayout.lineWidth + v.ascent) { y ->
                             array += jsonObjectOf(
@@ -303,7 +304,7 @@ class PopupLayout(
                             )
                         }
                     }
-                    PackGenerator.addFontDefinition(file + "$textEncoded.json") {
+                    if (slot == null) PackGenerator.addFontDefinition(file + "$textEncoded.json") {
                         jsonObjectOf("providers" to array).toByteArray()
                     }
                     BackgroundKey(

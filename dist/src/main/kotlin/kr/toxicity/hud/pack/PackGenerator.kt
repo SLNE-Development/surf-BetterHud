@@ -14,6 +14,7 @@ import java.util.zip.ZipInputStream
 object PackGenerator {
     private val tasks = TreeMap<String, PackFile>()
     private val fontPages = HashSet<String>()
+    private val backgroundFonts = BackgroundFonts()
     private val backgroundPages = HashSet<String>()
     private val fontDefinitions = HashSet<String>()
 
@@ -93,6 +94,7 @@ object PackGenerator {
             tasks.clear()
             fontPages.clear()
             backgroundPages.clear()
+            backgroundFonts.clear()
             fontDefinitions.clear()
         }
     }
@@ -149,6 +151,11 @@ object PackGenerator {
 
     internal fun addFontPage(dir: Iterable<String>, byteArray: () -> ByteArray) =
         register(dir, fontPages, byteArray)
+
+    internal fun backgroundSlot(directory: List<String>): BackgroundFonts.Slot? {
+        if (!ConfigManagerImpl.surf.batchBackgroundFonts) return null
+        return synchronized(tasks) { backgroundFonts.allocate(directory, ::addFontDefinition) }
+    }
 
     internal fun addBackgroundPage(dir: Iterable<String>, byteArray: () -> ByteArray) =
         register(dir, backgroundPages, byteArray)

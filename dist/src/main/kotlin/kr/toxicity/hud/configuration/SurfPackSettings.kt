@@ -12,6 +12,7 @@ internal class SurfPackSettings private constructor(yaml: YamlObject?, warn: (St
     val compactFontPages = yaml?.getAsBoolean("compact-font-pages", false) == true
     val shareUnicodeGlyphs = yaml?.getAsBoolean("share-unicode-glyphs", false) == true
     val shareUnicodeBackgrounds = shareUnicodeGlyphs && yaml?.getAsBoolean("share-unicode-backgrounds", false) == true
+    val batchBackgroundFonts = shareUnicodeBackgrounds && yaml?.getAsBoolean("batch-background-fonts", false) == true
     val sharedUnicodeAddressLimit: Int
 
     init {

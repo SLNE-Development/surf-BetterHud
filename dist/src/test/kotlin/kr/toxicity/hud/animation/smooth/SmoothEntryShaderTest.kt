@@ -26,9 +26,24 @@ class SmoothEntryShaderTest {
         assertTrue(patched.indexOf("void surfSmoothEntry(int profile, inout vec3 pos, inout float opacity) {") <
             patched.indexOf("void main() {"))
         assertTrue(patched.none { "switch (profile)" in it })
+        assertTrue(patched.none { "snapX" in it })
         assertTrue(patched.any { "vec4(20.0,-8.0,0.0,0.0)" in it })
         assertTrue(template.all { it in patched })
         assertFailsWith<IllegalArgumentException> { SmoothEntryShader.Tables(mapOf(7 to points)).patchVertex(listOf("custom")) }
+    }
+
+    @Test
+    fun tiledBackgroundsShareKnotsButKeepTheirOwnPixelAlignment() {
+        val points = listOf(Sample(0.255, 0.125, 0.5), Sample(0.0, 0.0, 1.0))
+        val tables = SmoothEntryShader.Tables(mapOf(7 to points, 8 to points, 9 to points),
+            pixelAlignedX = setOf(7, 9))
+        assertNotEquals(tables.index(7), tables.index(8))
+        assertEquals(tables.index(7), tables.index(9))
+        val shader = tables.patchVertex(template).joinToString("\n")
+        assertContains(shader, "const vec4 knots[2]")
+        assertContains(shader, "ivec4(-1,1,0,0),ivec4(0,1,0,0)")
+        assertContains(shader, "if (snapX) entry.x = ~entry.x;")
+        assertContains(shader, "curve.x = floor(curve.x * pixelsPerUnit + 0.5) / pixelsPerUnit;")
     }
 
     @Test

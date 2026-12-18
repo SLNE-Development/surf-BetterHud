@@ -15,7 +15,11 @@ internal object SmoothEntryShader {
         }
     }
 
-    class Tables(profiles: Map<Int, List<Sample>>, stacks: Map<Int, SmoothStack> = emptyMap()) {
+    class Tables(
+        profiles: Map<Int, List<Sample>>,
+        stacks: Map<Int, SmoothStack> = emptyMap(),
+        pixelAlignedX: Set<Int> = emptySet()
+    ) {
         private val indices = mutableMapOf<Int, Int>()
         private val rows = linkedMapOf<String, Int>()
         private val knots = mutableListOf<String>()
@@ -38,7 +42,9 @@ internal object SmoothEntryShader {
                 // Sign selects the axis. Zero disables stack motion. The low byte holds the last palette index.
                 val motion = if (stack == null) 0 else
                     ((stack.ticks shl 8) or stack.colors.lastIndex) * if (stack.horizontal) 1 else -1
-                val row = "ivec4(${range.first},${range.last},$palette,$motion)"
+                // Complementing the first knot also distinguishes aligned curves starting at zero.
+                val first = if (id in pixelAlignedX) range.first.inv() else range.first
+                val row = "ivec4($first,${range.last},$palette,$motion)"
                 indices[id] = rows.getOrPut(row) { rows.size + 1 }
             }
         }
@@ -86,17 +92,30 @@ internal object SmoothEntryShader {
                 add("float age = mod(GameTime * 24000.0 - (abs(address) - 1.0), ${SmoothEntryEncoding.PERIOD}.0);")
                 add("if (age >= ${SmoothEntryEncoding.PERIOD - 5}.0) age = 0.0;")
                 if (colors.isNotEmpty()) {
+                    add("vec2 stackOffset = vec2(0.0);")
                     add("if (address < 0.0 && entry.w != 0) {")
                     add("const vec3 colors[${colors.size}] = vec3[](${colors.joinToString(",")});")
                     add("ivec3 data = ivec3(round(vertexColor.rgb * 255.0));")
                     add("int motion = abs(entry.w);")
                     add("vertexColor.rgb = colors[entry.z + clamp(data.b, 0, motion & 255)] / 255.0;")
                     add("float delta = float(data.g - 128) * (1.0 - clamp(age / float(motion >> 8), 0.0, 1.0));")
-                    add("pos.xy += entry.w > 0 ? vec2(delta, 0.0) : vec2(0.0, delta);")
+                    add("stackOffset = entry.w > 0 ? vec2(delta, 0.0) : vec2(0.0, delta);")
                     add("age += float(data.r);")
                     add("}")
                 }
+                if (pixelAlignedX.isNotEmpty()) {
+                    add("bool snapX = entry.x < 0;")
+                    add("if (snapX) entry.x = ~entry.x;")
+                }
                 add("vec3 curve = surfEntryCurve(entry.xy, age);")
+                if (colors.isNotEmpty()) add("curve.xy += stackOffset;")
+                if (pixelAlignedX.isNotEmpty()) {
+                    // A fractional translation can sample transparent padding between tiled background glyphs.
+                    add("if (snapX) {")
+                    add("float pixelsPerUnit = max(0.5 * abs(ProjMat[0][0]) * ScreenSize.x, 0.0001);")
+                    add("curve.x = floor(curve.x * pixelsPerUnit + 0.5) / pixelsPerUnit;")
+                    add("}")
+                }
                 add("pos.xy += curve.xy; opacity *= clamp(curve.z, 0.0, 1.0);")
                 add("}")
             }

@@ -18,6 +18,9 @@ shared-unicode-address-limit: 128 # 1..512. Try 256 before 512
 # Share the text of layouts with a background. Background glyphs keep their legacy renderer.
 # Requires matching settings and a rebuilt resource pack, just like shared Unicode itself.
 share-unicode-backgrounds: false
+# Group background-only glyphs in sets of 32 layouts. Requires share-unicode-backgrounds.
+# Enable on the generator and all rendering servers together, then rebuild the pack.
+batch-background-fonts: false
 
 # Optional pack-only font subsetting. Unknown or unrestricted dynamic text keeps the full font.
 subset-static-text: false

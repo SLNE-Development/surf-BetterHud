@@ -31,7 +31,8 @@ internal class SmoothExclusions(yaml: YamlObject? = null) {
 /** Reload-local shader profiles for eligible layouts. Discrete frames remain available for fallback. */
 internal object SmoothEntryRendering {
     internal data class Profile(val id: Int, val name: String, val points: List<Sample>,
-                                val delay: Int, val diagnostics: Boolean, val markers: SmoothEntryMarkers, val stack: SmoothStack?) {
+                                val delay: Int, val diagnostics: Boolean, val markers: SmoothEntryMarkers,
+                                val stack: SmoothStack?, val pixelAlignedX: Boolean = false) {
         val duration get() = points.lastIndex
     }
 
@@ -115,7 +116,8 @@ internal object SmoothEntryRendering {
         // Shadow vertices have their own tint and cannot carry the stack RGB payload.
         val stack = if (elements.any { it.outline != 0 }) null
             else SmoothStack.create(parent.move.locations, stackTicks, colors)
-        return Profile(id, name, points, delay, diagnostics, table, stack).also {
+        val pixelAlignedX = layout.text.any { it.background.source != null }
+        return Profile(id, name, points, delay, diagnostics, table, stack, pixelAlignedX).also {
             profiles[id] = it
             info("Smooth entry: registered $name (${it.duration} ticks, stack=${stack != null}).")
         }
@@ -131,5 +133,6 @@ internal object SmoothEntryRendering {
     @Synchronized
     fun shaderTables() =
         SmoothEntryShader.Tables(profiles.mapValues { it.value.points },
-            profiles.values.mapNotNull { profile -> profile.stack?.let { profile.id to it } }.toMap())
+            profiles.values.mapNotNull { profile -> profile.stack?.let { profile.id to it } }.toMap(),
+            profiles.values.filter { it.pixelAlignedX }.mapTo(mutableSetOf()) { it.id })
 }

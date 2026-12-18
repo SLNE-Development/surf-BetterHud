@@ -54,7 +54,8 @@ class HudTextParser(
             if (shared != null && text.background.source == null) return@map shared
             val identifier = text.identifier(shader, yAxis)
             val legacy = text(if (shared == null) identifier else BackgroundOnlyIdentifier(identifier)) {
-                val array = text.startJson()
+                val slot = if (shared != null) PackGenerator.backgroundSlot(resource.font) else null
+                val array = slot?.providers ?: text.startJson()
                 if (shared == null) text.source.array.forEach {
                     createAscent(shader, yAxis - it.ascent(text.scale)) { y ->
                         array += jsonObjectOf(
@@ -66,10 +67,10 @@ class HudTextParser(
                         )
                     }
                 }
-                var textIndex = TEXT_IMAGE_START_CODEPOINT + scaledImageMap.size
+                var textIndex = slot?.base ?: (TEXT_IMAGE_START_CODEPOINT + scaledImageMap.size)
                 val name = "hud_${parent.name}_text_${globalIndex}_${index2 + 1}_${lineIndex + 1}"
                 val textEncoded = (if (shared == null) name else "${name}_background").encodeKey(EncodeManager.EncodeNamespace.FONT)
-                val key = createAdventureKey(textEncoded)
+                val key = createAdventureKey(slot?.name ?: textEncoded)
                 if (shared == null) scaledImageMap.forEach { (k, v) ->
                     createAscent(shader, loc.y + v.location.y + lineIndex * text.lineWidth + v.ascent) { y ->
                         array += jsonObjectOf(
@@ -81,7 +82,7 @@ class HudTextParser(
                         )
                     }
                 }
-                PackGenerator.addFontDefinition(resource.font + "$textEncoded.json") {
+                if (slot == null) PackGenerator.addFontDefinition(resource.font + "$textEncoded.json") {
                     jsonObjectOf("providers" to array).toByteArray()
                 }
                 BackgroundKey(
